@@ -12,7 +12,8 @@ data class Track(
     val uri: String,
     val artworkUri: String? = null,
     val durationMs: Long = 0L,
-    val isOnline: Boolean = false
+    val isOnline: Boolean = false,
+    val sourceLabel: String = ""
 ) {
     fun toMediaItem(): MediaItem {
         val metadataBuilder = MediaMetadata.Builder()

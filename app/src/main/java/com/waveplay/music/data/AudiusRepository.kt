@@ -114,7 +114,8 @@ class AudiusRepository {
                     uri = streamUrl,
                     artworkUri = artworkUrl,
                     durationMs = durationSeconds * 1000L,
-                    isOnline = true
+                    isOnline = true,
+                    sourceLabel = "Full"
                 )
             )
         }

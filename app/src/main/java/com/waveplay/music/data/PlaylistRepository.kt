@@ -48,7 +48,8 @@ class PlaylistRepository(context: Context) {
                             uri = uri,
                             artworkUri = tObj.optString("artworkUri", "").ifBlank { null },
                             durationMs = tObj.optLong("durationMs", 0L),
-                            isOnline = tObj.optBoolean("isOnline", false)
+                            isOnline = tObj.optBoolean("isOnline", false),
+                            sourceLabel = tObj.optString("sourceLabel", "")
                         )
                     )
                 }
@@ -76,6 +77,7 @@ class PlaylistRepository(context: Context) {
                     put("artworkUri", track.artworkUri ?: "")
                     put("durationMs", track.durationMs)
                     put("isOnline", track.isOnline)
+                    put("sourceLabel", track.sourceLabel)
                 }
                 tracksArray.put(tObj)
             }

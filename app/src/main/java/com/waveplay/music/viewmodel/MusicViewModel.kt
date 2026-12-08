@@ -12,13 +12,19 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.waveplay.music.data.AudiusRepository
+import com.waveplay.music.data.ItunesRepository
 import com.waveplay.music.data.LocalAudioRepository
+import com.waveplay.music.data.LyricsRepository
 import com.waveplay.music.data.OnlineTrackRepository
 import com.waveplay.music.data.PlaylistRepository
+import com.waveplay.music.data.SearchSuggestion
+import com.waveplay.music.model.LyricsResult
 import com.waveplay.music.model.Playlist
 import com.waveplay.music.model.Track
 import com.waveplay.music.service.PlaybackService
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +39,8 @@ data class PlayerUiState(
     val onlineTracks: List<Track> = emptyList(),
     val audiusTracks: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    val searchSuggestions: List<SearchSuggestion> = emptyList(),
+    val isLoadingSuggestions: Boolean = false,
     val isLoadingLocal: Boolean = false,
     val isLoadingAudius: Boolean = false,
     val audiusQuery: String = "",
@@ -46,6 +54,8 @@ data class PlayerUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val searchQuery: String = "",
+    val lyricsResult: LyricsResult = LyricsResult(),
+    val isLoadingLyrics: Boolean = false,
     val errorMessage: String? = null,
     val infoMessage: String? = null
 )
@@ -55,6 +65,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val localRepo = LocalAudioRepository(application)
     private val onlineRepo = OnlineTrackRepository(application)
     private val audiusRepo = AudiusRepository()
+    private val itunesRepo = ItunesRepository()
+    private val lyricsRepo = LyricsRepository()
     private val playlistRepo = PlaylistRepository(application)
 
     private val _uiState = MutableStateFlow(PlayerUiState())
@@ -62,7 +74,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
-    private var audiusJob: Job? = null
+    private var onlineSearchJob: Job? = null
+    private var suggestionJob: Job? = null
+    private var lyricsJob: Job? = null
+    private var lastLyricsTrackId: String? = null
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -157,7 +172,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 album = mediaItem.mediaMetadata.albumTitle?.toString() ?: "",
                 uri = mediaItem.localConfiguration?.uri?.toString() ?: "",
                 artworkUri = mediaItem.mediaMetadata.artworkUri?.toString(),
-                isOnline = mediaId.startsWith("online_") || mediaId.startsWith("audius_")
+                isOnline = mediaId.startsWith("online_") || mediaId.startsWith("audius_") || mediaId.startsWith("itunes_")
             )
 
         val duration = mediaController?.duration?.takeIf { it > 0L } ?: found.durationMs
@@ -168,6 +183,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 errorMessage = null
             )
         }
+        loadLyricsForTrack(found, forceReload = false)
     }
 
     private fun startProgressUpdater() {
@@ -180,9 +196,27 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         _uiState.update { it.copy(positionMs = pos, durationMs = dur) }
                     }
                 }
-                delay(500)
+                delay(300)
             }
         }
+    }
+
+    // ===== LYRICS =====
+    fun loadLyricsForTrack(track: Track, forceReload: Boolean = false) {
+        if (!forceReload && lastLyricsTrackId == track.id && !_uiState.value.lyricsResult.isEmpty) {
+            return
+        }
+        lastLyricsTrackId = track.id
+        lyricsJob?.cancel()
+        lyricsJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingLyrics = true, lyricsResult = LyricsResult()) }
+            val result = lyricsRepo.fetchLyrics(track.title, track.artist)
+            _uiState.update { it.copy(isLoadingLyrics = false, lyricsResult = result) }
+        }
+    }
+
+    fun reloadCurrentLyrics() {
+        _uiState.value.currentTrack?.let { loadLyricsForTrack(it, forceReload = true) }
     }
 
     // ===== LOCAL TRACKS =====
@@ -194,14 +228,39 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ===== AUDIUS ONLINE CATALOG =====
+    // ===== ONLINE SEARCH + LIVE SUGGESTIONS (VN + INTERNATIONAL) =====
     fun updateAudiusQuery(query: String) {
         _uiState.update { it.copy(audiusQuery = query) }
+        suggestionJob?.cancel()
+
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _uiState.update { it.copy(searchSuggestions = emptyList(), isLoadingSuggestions = false) }
+            return
+        }
+
+        suggestionJob = viewModelScope.launch {
+            delay(280)
+            _uiState.update { it.copy(isLoadingSuggestions = true) }
+            val suggestions = itunesRepo.getSuggestions(trimmed, limit = 7)
+            _uiState.update {
+                it.copy(
+                    searchSuggestions = suggestions,
+                    isLoadingSuggestions = false
+                )
+            }
+        }
+    }
+
+    fun clearSuggestions() {
+        suggestionJob?.cancel()
+        _uiState.update { it.copy(searchSuggestions = emptyList(), isLoadingSuggestions = false) }
     }
 
     fun loadTrendingAudius() {
-        audiusJob?.cancel()
-        audiusJob = viewModelScope.launch {
+        onlineSearchJob?.cancel()
+        clearSuggestions()
+        onlineSearchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isLoadingAudius = true,
@@ -210,26 +269,30 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     audiusQuery = ""
                 )
             }
-            val result = audiusRepo.getTrendingTracks(limit = 30)
-            result.fold(
-                onSuccess = { tracks ->
-                    _uiState.update {
-                        it.copy(
-                            audiusTracks = tracks,
-                            isLoadingAudius = false,
-                            audiusError = null
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingAudius = false,
-                            audiusError = "Không tải được kho nhạc Online: ${err.localizedMessage ?: "Kiểm tra kết nối mạng"}"
-                        )
-                    }
+            val combined = coroutineScope {
+                val audiusDeferred = async { audiusRepo.getTrendingTracks(limit = 20) }
+                val vnDeferred = async { itunesRepo.searchSongs("nhạc việt hot", limit = 15) }
+                val audiusList = audiusDeferred.await().getOrDefault(emptyList())
+                val vnList = vnDeferred.await().getOrDefault(emptyList())
+                vnList + audiusList
+            }
+
+            if (combined.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        audiusTracks = combined,
+                        isLoadingAudius = false,
+                        audiusError = null
+                    )
                 }
-            )
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLoadingAudius = false,
+                        audiusError = "Không tải được kho nhạc Online. Hãy kiểm tra kết nối mạng!"
+                    )
+                }
+            }
         }
     }
 
@@ -240,8 +303,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        audiusJob?.cancel()
-        audiusJob = viewModelScope.launch {
+        onlineSearchJob?.cancel()
+        clearSuggestions()
+        onlineSearchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     audiusQuery = query,
@@ -250,26 +314,23 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     isShowingTrending = false
                 )
             }
-            val result = audiusRepo.searchTracks(query = query, limit = 30)
-            result.fold(
-                onSuccess = { tracks ->
-                    _uiState.update {
-                        it.copy(
-                            audiusTracks = tracks,
-                            isLoadingAudius = false,
-                            audiusError = null
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingAudius = false,
-                            audiusError = "Lỗi tìm kiếm nhạc Online: ${err.localizedMessage ?: "Kiểm tra kết nối mạng"}"
-                        )
-                    }
-                }
-            )
+
+            val combined = coroutineScope {
+                val itunesDeferred = async { itunesRepo.searchSongs(query, limit = 25) }
+                val audiusDeferred = async { audiusRepo.searchTracks(query, limit = 15) }
+                val itunesList = itunesDeferred.await().getOrDefault(emptyList())
+                val audiusList = audiusDeferred.await().getOrDefault(emptyList())
+                // Show full-length Audius matches alongside full VN/International iTunes matches
+                itunesList + audiusList
+            }
+
+            _uiState.update {
+                it.copy(
+                    audiusTracks = combined,
+                    isLoadingAudius = false,
+                    audiusError = null
+                )
+            }
         }
     }
 
@@ -294,7 +355,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             artist = finalArtist,
             album = "Online",
             uri = trimmedUrl,
-            isOnline = true
+            isOnline = true,
+            sourceLabel = "Link"
         )
         val updated = listOf(newTrack) + _uiState.value.onlineTracks
         onlineRepo.saveOnlineTracks(updated)
@@ -307,10 +369,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(onlineTracks = updated) }
     }
 
-    // ===== PLAYLISTS =====
+    // ===== PLAYLISTS & FAVORITES =====
     private fun loadPlaylists() {
         val playlists = playlistRepo.loadPlaylists()
         _uiState.update { it.copy(playlists = playlists) }
+    }
+
+    fun isTrackFavorite(trackId: String): Boolean {
+        val fav = _uiState.value.playlists.firstOrNull {
+            it.id == "playlist_favorites" || it.name.equals("Yêu thích", ignoreCase = true)
+        }
+        return fav?.tracks?.any { it.id == trackId } == true
+    }
+
+    fun toggleFavorite(track: Track) {
+        val existingFav = _uiState.value.playlists.firstOrNull {
+            it.id == "playlist_favorites" || it.name.equals("Yêu thích", ignoreCase = true)
+        }
+        val favPlaylist = existingFav ?: createPlaylist("Yêu thích") ?: return
+        if (favPlaylist.tracks.any { it.id == track.id }) {
+            removeTrackFromPlaylist(favPlaylist.id, track.id)
+        } else {
+            addTrackToPlaylist(favPlaylist.id, track)
+        }
     }
 
     fun createPlaylist(name: String): Playlist? {
@@ -429,12 +510,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         controller.prepare()
         controller.play()
 
+        val selected = tracks[startIndex]
         _uiState.update {
             it.copy(
-                currentTrack = tracks[startIndex],
+                currentTrack = selected,
                 errorMessage = null
             )
         }
+        loadLyricsForTrack(selected, forceReload = false)
     }
 
     fun togglePlayPause() {
@@ -504,7 +587,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        audiusJob?.cancel()
+        onlineSearchJob?.cancel()
+        suggestionJob?.cancel()
+        lyricsJob?.cancel()
         mediaController?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onCleared()

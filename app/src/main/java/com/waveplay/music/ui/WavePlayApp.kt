@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,10 +27,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -36,12 +41,16 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
@@ -107,27 +116,30 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import com.waveplay.music.data.SearchSuggestion
 import com.waveplay.music.model.Playlist
 import com.waveplay.music.model.Track
 import com.waveplay.music.ui.theme.BrandAccent
 import com.waveplay.music.ui.theme.BrandBlue
 import com.waveplay.music.ui.theme.BrandBlueLight
+import com.waveplay.music.ui.theme.DeepNavyBg
 import com.waveplay.music.viewmodel.MusicViewModel
 import com.waveplay.music.viewmodel.PlayerUiState
 import java.util.Locale
 
 private val QUICK_ONLINE_TOPICS = listOf(
     "Thịnh hành" to "",
-    "Lofi" to "lofi",
-    "Chill" to "chill",
-    "EDM" to "edm",
-    "Acoustic" to "acoustic",
-    "Piano" to "piano",
-    "Pop" to "pop",
-    "Rap" to "rap"
+    "Nhạc Việt" to "nhạc việt",
+    "Ballad Việt" to "ballad việt",
+    "Rap Việt" to "rap việt",
+    "US-UK" to "us uk pop",
+    "K-Pop" to "kpop",
+    "Lofi Chill" to "lofi chill",
+    "EDM" to "edm"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -325,7 +337,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                     onClick = { selectedTab = 1 },
                     selectedContentColor = Color.White,
                     unselectedContentColor = Color.White.copy(alpha = 0.65f),
-                    text = { Text("Online", maxLines = 1) },
+                    text = { Text("Khám phá", maxLines = 1) },
                     icon = { Icon(Icons.Default.CloudQueue, contentDescription = null) }
                 )
                 Tab(
@@ -415,14 +427,14 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 }
 
                 1 -> {
-                    // ===== TAB 1: ONLINE MUSIC (AUDIUS CATALOG + SEARCH) =====
+                    // ===== TAB 1: ONLINE MUSIC (VN + INTERNATIONAL + LIVE SUGGESTIONS) =====
                     OutlinedTextField(
                         value = state.audiusQuery,
                         onValueChange = { viewModel.updateAudiusQuery(it) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
-                        placeholder = { Text("Tìm bài hát, ca sĩ trên Audius...") },
+                        placeholder = { Text("Tìm bài hát, ca sĩ Việt & Quốc tế...") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -456,6 +468,18 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         ),
                         shape = RoundedCornerShape(14.dp)
                     )
+
+                    // Live autocomplete suggestions dropdown (like Spotify / ZingMP3)
+                    if (state.searchSuggestions.isNotEmpty()) {
+                        SearchSuggestionsCard(
+                            suggestions = state.searchSuggestions,
+                            onSelect = { suggestion ->
+                                focusManager.clearFocus()
+                                viewModel.searchAudius(suggestion.queryText)
+                            },
+                            onDismiss = { viewModel.clearSuggestions() }
+                        )
+                    }
 
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -494,7 +518,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                     CircularProgressIndicator(color = BrandAccent)
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
-                                        text = "Đang tải nhạc từ Audius...",
+                                        text = "Đang tìm kiếm nhạc Việt & Quốc tế...",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -548,7 +572,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                 item {
                                     Text(
                                         text = if (state.isShowingTrending) {
-                                            "Đang thịnh hành trên Audius"
+                                            "Gợi ý thịnh hành (Việt Nam & Quốc tế)"
                                         } else {
                                             "Kết quả cho \"${state.audiusQuery}\" (${state.audiusTracks.size})"
                                         },
@@ -705,14 +729,16 @@ fun WavePlayApp(viewModel: MusicViewModel) {
         ModalBottomSheet(
             onDismissRequest = { showFullPlayer = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = DeepNavyBg,
+            dragHandle = null
         ) {
             FullPlayerContent(
                 state = state,
+                isFavorite = state.currentTrack?.let { viewModel.isTrackFavorite(it.id) } == true,
                 onCollapse = { showFullPlayer = false },
-                onAddCurrentToPlaylist = {
-                    state.currentTrack?.let { trackToAddToPlaylist = it }
-                },
+                onToggleFavorite = { state.currentTrack?.let { viewModel.toggleFavorite(it) } },
+                onAddCurrentToPlaylist = { state.currentTrack?.let { trackToAddToPlaylist = it } },
+                onReloadLyrics = { viewModel.reloadCurrentLyrics() },
                 onTogglePlayPause = { viewModel.togglePlayPause() },
                 onSkipNext = { viewModel.skipNext() },
                 onSkipPrevious = { viewModel.skipPrevious() },
@@ -720,6 +746,86 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 onToggleShuffle = { viewModel.toggleShuffle() },
                 onCycleRepeat = { viewModel.cycleRepeatMode() }
             )
+        }
+    }
+}
+
+@Composable
+private fun SearchSuggestionsCard(
+    suggestions: List<SearchSuggestion>,
+    onSelect: (SearchSuggestion) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 8.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Gợi ý bài hát & ca sĩ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BrandAccent
+                )
+                Text(
+                    text = "Đóng",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable(onClick = onDismiss)
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            suggestions.forEach { item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(item) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (item.isArtist) Icons.Default.Person else Icons.Default.Search,
+                        contentDescription = null,
+                        tint = if (item.isArtist) BrandAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.displayText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (item.subtitle.isNotBlank()) {
+                            Text(
+                                text = item.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.Default.NorthWest,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -915,7 +1021,7 @@ private fun PlaylistDetailSection(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Playlist này chưa có bài hát nào.\nHãy bấm biểu tượng thêm playlist ở cạnh bài hát trong tab Trong máy hoặc Online để thêm vào!",
+                    text = "Playlist này chưa có bài hát nào.\nHãy bấm biểu tượng thêm playlist ở cạnh bài hát trong tab Trong máy hoặc Khám phá để thêm vào!",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -985,13 +1091,31 @@ private fun TrackRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (track.sourceLabel.isNotBlank()) {
+                    val isFull = track.sourceLabel.equals("Full", ignoreCase = true)
+                    Surface(
+                        color = if (isFull) BrandBlue else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = track.sourceLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = if (isFull) BrandAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         if (isCurrent && isPlaying) {
@@ -1188,8 +1312,11 @@ private fun MiniPlayerBar(
 @Composable
 private fun FullPlayerContent(
     state: PlayerUiState,
+    isFavorite: Boolean,
     onCollapse: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onAddCurrentToPlaylist: () -> Unit,
+    onReloadLyrics: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -1199,27 +1326,53 @@ private fun FullPlayerContent(
 ) {
     val track = state.currentTrack ?: return
     var sliderDragPosition by remember(track.id) { mutableStateOf<Float?>(null) }
+    var playerTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Đang phát, 1 = Lời bài hát
+
+    val bgGradient = Brush.verticalGradient(
+        colors = listOf(BrandBlue, Color(0xFF0E294B), DeepNavyBg)
+    )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .fillMaxHeight(0.92f)
+            .background(bgGradient)
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Top header with Spotify/ZingMP3 style switcher: Đang phát | Lời bài hát
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onCollapse) {
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Thu gọn")
+                Icon(
+                    Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Thu gọn",
+                    tint = Color.White
+                )
             }
-            Text(
-                text = if (track.isOnline) "Đang phát Online" else "Đang phát từ máy",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
+            Surface(
+                color = Color.Black.copy(alpha = 0.25f),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Row(modifier = Modifier.padding(3.dp)) {
+                    PlayerPagePill(
+                        label = "Đang phát",
+                        selected = playerTab == 0,
+                        onClick = { playerTab = 0 }
+                    )
+                    PlayerPagePill(
+                        label = "Lời bài hát",
+                        selected = playerTab == 1,
+                        onClick = { playerTab = 1 }
+                    )
+                }
+            }
+
             IconButton(onClick = onAddCurrentToPlaylist) {
                 Icon(
                     imageVector = Icons.Default.PlaylistAdd,
@@ -1229,37 +1382,74 @@ private fun FullPlayerContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        TrackArtwork(
-            artworkUri = track.artworkUri,
-            isOnline = track.isOnline,
-            modifier = Modifier
-                .fillMaxWidth(0.76f)
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(24.dp))
-        )
+        if (playerTab == 0) {
+            // ===== PAGE 0: NOW PLAYING ARTWORK =====
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                TrackArtwork(
+                    artworkUri = track.artworkUri,
+                    isOnline = track.isOnline,
+                    modifier = Modifier
+                        .fillMaxWidth(0.76f)
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(24.dp))
+                )
 
-        Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-        Text(
-            text = track.title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = track.artist,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onToggleFavorite) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "Yêu thích",
+                            tint = if (isFavorite) Color(0xFFFF5C8A) else Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+            }
+        } else {
+            // ===== PAGE 1: SYNCED KARAOKE LYRICS (SPOTIFY / ZINGMP3 STYLE) =====
+            LyricsPageContent(
+                track = track,
+                state = state,
+                onSeekTo = onSeekTo,
+                onReloadLyrics = onReloadLyrics,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
+        }
 
-        Spacer(modifier = Modifier.height(20.dp))
-
+        // ===== BOTTOM CONTROLS (SHARED ACROSS BOTH PAGES) =====
         val durationFloat = state.durationMs.coerceAtLeast(1L).toFloat()
         val displayPosition = sliderDragPosition ?: state.positionMs.toFloat().coerceIn(0f, durationFloat)
 
@@ -1274,7 +1464,7 @@ private fun FullPlayerContent(
             colors = SliderDefaults.colors(
                 thumbColor = BrandAccent,
                 activeTrackColor = BrandAccent,
-                inactiveTrackColor = BrandBlue
+                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -1286,16 +1476,16 @@ private fun FullPlayerContent(
             Text(
                 text = formatDuration(displayPosition.toLong()),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Color.White.copy(alpha = 0.75f)
             )
             Text(
                 text = formatDuration(state.durationMs),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Color.White.copy(alpha = 0.75f)
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1306,7 +1496,7 @@ private fun FullPlayerContent(
                 Icon(
                     imageVector = Icons.Default.Shuffle,
                     contentDescription = "Trộn bài",
-                    tint = if (state.shuffleEnabled) BrandAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (state.shuffleEnabled) BrandAccent else Color.White.copy(alpha = 0.65f)
                 )
             }
 
@@ -1314,19 +1504,20 @@ private fun FullPlayerContent(
                 Icon(
                     imageVector = Icons.Default.SkipPrevious,
                     contentDescription = "Bài trước",
+                    tint = Color.White,
                     modifier = Modifier.size(38.dp)
                 )
             }
 
             Surface(
                 shape = CircleShape,
-                color = BrandBlue,
-                modifier = Modifier.size(68.dp)
+                color = Color.White,
+                modifier = Modifier.size(64.dp)
             ) {
                 IconButton(onClick = onTogglePlayPause, modifier = Modifier.fillMaxSize()) {
                     if (state.isBuffering) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = BrandBlue,
                             modifier = Modifier.size(28.dp),
                             strokeWidth = 3.dp
                         )
@@ -1334,8 +1525,8 @@ private fun FullPlayerContent(
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = "Phát / Tạm dừng",
-                            tint = Color.White,
-                            modifier = Modifier.size(38.dp)
+                            tint = BrandBlue,
+                            modifier = Modifier.size(36.dp)
                         )
                     }
                 }
@@ -1345,6 +1536,7 @@ private fun FullPlayerContent(
                 Icon(
                     imageVector = Icons.Default.SkipNext,
                     contentDescription = "Bài tiếp theo",
+                    tint = Color.White,
                     modifier = Modifier.size(38.dp)
                 )
             }
@@ -1361,44 +1553,212 @@ private fun FullPlayerContent(
                     tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) {
                         BrandAccent
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        Color.White.copy(alpha = 0.65f)
                     }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val repeatLabel = when (state.repeatMode) {
-                Player.REPEAT_MODE_ALL -> "Lặp: Danh sách"
-                Player.REPEAT_MODE_ONE -> "Lặp: 1 bài"
-                else -> "Lặp: Tắt"
+        if (playerTab == 0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val repeatLabel = when (state.repeatMode) {
+                    Player.REPEAT_MODE_ALL -> "Lặp: Danh sách"
+                    Player.REPEAT_MODE_ONE -> "Lặp: 1 bài"
+                    else -> "Lặp: Tắt"
+                }
+                FilterChip(
+                    selected = state.shuffleEnabled,
+                    onClick = onToggleShuffle,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BrandBlueLight,
+                        selectedLabelColor = Color.White
+                    ),
+                    label = { Text(if (state.shuffleEnabled) "Trộn bài: Bật" else "Trộn bài: Tắt") }
+                )
+                FilterChip(
+                    selected = state.repeatMode != Player.REPEAT_MODE_OFF,
+                    onClick = onCycleRepeat,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BrandBlueLight,
+                        selectedLabelColor = Color.White
+                    ),
+                    label = { Text(repeatLabel) }
+                )
             }
-            FilterChip(
-                selected = state.shuffleEnabled,
-                onClick = onToggleShuffle,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = BrandBlue,
-                    selectedLabelColor = Color.White
-                ),
-                label = { Text(if (state.shuffleEnabled) "Trộn bài: Bật" else "Trộn bài: Tắt") }
-            )
-            FilterChip(
-                selected = state.repeatMode != Player.REPEAT_MODE_OFF,
-                onClick = onCycleRepeat,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = BrandBlue,
-                    selectedLabelColor = Color.White
-                ),
-                label = { Text(repeatLabel) }
-            )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun PlayerPagePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (selected) BrandBlueLight else Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+        )
+    }
+}
+
+@Composable
+private fun LyricsPageContent(
+    track: Track,
+    state: PlayerUiState,
+    onSeekTo: (Long) -> Unit,
+    onReloadLyrics: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TrackArtwork(
+                artworkUri = track.artworkUri,
+                isOnline = track.isOnline,
+                modifier = Modifier.size(40.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onReloadLyrics) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Tải lại lời",
+                    tint = BrandAccent
+                )
+            }
+        }
+
+        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+
+        when {
+            state.isLoadingLyrics -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = BrandAccent)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Đang tìm lời bài hát...",
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+
+            state.lyricsResult.syncedLines.isNotEmpty() -> {
+                val lines = state.lyricsResult.syncedLines
+                val listState = rememberLazyListState()
+                val activeIndex = remember(lines, state.positionMs) {
+                    lines.indexOfLast { it.timeMs <= state.positionMs + 250L }
+                }
+
+                LaunchedEffect(activeIndex) {
+                    if (activeIndex >= 0) {
+                        listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+                    }
+                }
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(lines) { index, line ->
+                        val isCurrent = index == activeIndex
+                        val isPast = index < activeIndex
+                        Text(
+                            text = line.text,
+                            fontSize = if (isCurrent) 21.sp else 16.sp,
+                            lineHeight = if (isCurrent) 28.sp else 23.sp,
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                            color = when {
+                                isCurrent -> BrandAccent
+                                isPast -> Color.White.copy(alpha = 0.45f)
+                                else -> Color.White.copy(alpha = 0.82f)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSeekTo(line.timeMs) }
+                                .padding(vertical = 4.dp, horizontal = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            state.lyricsResult.plainLyrics.isNotBlank() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp)
+                ) {
+                    Text(
+                        text = state.lyricsResult.plainLyrics,
+                        fontSize = 16.sp,
+                        lineHeight = 26.sp,
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
+            }
+
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Chưa tìm thấy lời cho bài hát này.\nHãy đảm bảo tên bài hát đúng chuẩn hoặc kiểm tra mạng.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.7f),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OutlinedButton(onClick = onReloadLyrics) {
+                            Text("Tìm lại lời", color = BrandAccent)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1466,33 +1826,40 @@ private fun AddToPlaylistDialog(
                 )
 
                 if (playlists.isNotEmpty()) {
-                    playlists.forEach { pl ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectPlaylist(pl.id) }
-                        ) {
-                            Row(
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        playlists.forEach { pl ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .clickable { onSelectPlaylist(pl.id) }
                             ) {
-                                Text(
-                                    text = pl.name,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "${pl.tracks.size} bài",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = pl.name,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "${pl.tracks.size} bài",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

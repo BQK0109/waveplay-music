@@ -37,3 +37,5 @@ git push -u origin main
 1. Chuyển file `app-debug.apk` sang điện thoại (qua Zalo, Telegram, Google Drive hoặc cáp USB).
 2. Bấm vào file `.apk` trên điện thoại → chọn **Cài đặt** (nếu máy hỏi quyền cài ứng dụng từ nguồn không xác định thì bật **Cho phép**).
 3. Mở **WavePlay**, cấp quyền đọc âm thanh & thông báo và thưởng thức!
+
+test2

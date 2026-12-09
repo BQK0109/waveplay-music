@@ -267,6 +267,8 @@
           <div class="track-artist" id="miniArtist"></div>
         </div>
         <div class="mini-controls">
+          <button class="icon-btn" id="miniVolBtn" onclick="toggleMute()" title="Volume">🔊</button>
+          <input type="range" id="miniVolSlider" min="0" max="100" value="100" oninput="setVolume(this.value)" style="width:76px;accent-color:var(--amber);cursor:pointer;" />
           <button class="icon-btn" onclick="prevTrack()" title="Previous">⏮</button>
           <button class="play-circle" id="miniPlayBtn" onclick="togglePlay()">▶</button>
           <button class="icon-btn" onclick="nextTrack()" title="Next">⏭</button>
@@ -312,6 +314,12 @@
         <button class="play-circle" style="width:58px;height:58px;font-size:22px;" id="fpPlayBtn" onclick="togglePlay()">▶</button>
         <button class="icon-btn" style="color:#fff;font-size:24px;" onclick="nextTrack()">⏭</button>
         <button class="icon-btn" id="fpRepeatBtn" onclick="cycleRepeat()">🔁</button>
+        <button class="icon-btn" style="color:var(--amber);" onclick="cycleSleepTimer()" title="Sleep Timer">🌙</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:10px;">
+        <button class="icon-btn" id="fpVolBtn" onclick="toggleMute()">🔊</button>
+        <input type="range" class="seek-slider" id="fpVolSlider" min="0" max="100" value="100" oninput="setVolume(this.value)" style="accent-color:var(--amber);" />
+        <span id="fpVolPct" style="font-size:12px;color:var(--muted);min-width:34px;text-align:right;">100%</span>
       </div>
     </div>
   </div>
@@ -362,6 +370,8 @@ const state = {
   localTracks: [],
   onlineTracks: [],
   driveTracks: JSON.parse(localStorage.getItem('sm_drive') || '[]'),
+  savedDriveFolder: localStorage.getItem('sm_drive_folder') || '',
+  volume: parseFloat(localStorage.getItem('sm_vol') || '1'),
   playlists: JSON.parse(localStorage.getItem('sm_playlists') || '[{"id":"fav","name":"Yêu thích","tracks":[]}]'),
   openPlaylistId: null,
   exploreMode: 0, // 0 = Music, 1 = Radio 24/7, 2 = Podcast
@@ -472,7 +482,7 @@ function pickLocalFiles(files) {
 
 let sleepInterval = null;
 function cycleSleepTimer() {
-  const steps = [0, 15, 30, 45, 60];
+  const steps = [0, 10, 15, 30, 45, 60];
   const curMin = Math.ceil((state.sleepSec || 0) / 60);
   const nextMin = steps.find(m => m > curMin) ?? 0;
   clearInterval(sleepInterval);
@@ -658,6 +668,50 @@ function renderSuggestionsOnly() {
   `).join('');
 }
 
+function setVolume(pct) {
+  const v = Math.max(0, Math.min(1, Number(pct) / 100));
+  state.volume = v;
+  audio.volume = v;
+  localStorage.setItem('sm_vol', String(v));
+  const p = Math.round(v * 100);
+  const icon = p === 0 ? '🔇' : '🔊';
+  ['miniVolSlider', 'fpVolSlider'].forEach(id => { const el = document.getElementById(id); if (el) el.value = p; });
+  ['miniVolBtn', 'fpVolBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = icon; });
+  const pctEl = document.getElementById('fpVolPct');
+  if (pctEl) pctEl.textContent = p + '%';
+}
+
+function toggleMute() {
+  setVolume(state.volume > 0.02 ? 0 : 100);
+}
+
+async function syncSavedDriveFolder(url, silent = false) {
+  const target = (url || state.savedDriveFolder || '').trim();
+  if (!target) return;
+  if (!(window.pywebview && window.pywebview.api && window.pywebview.api.scan_drive_folder)) {
+    if (!silent) toast('Hãy mở bằng Starmusic.exe để quét Folder Drive tự động!');
+    return;
+  }
+  state.savedDriveFolder = target;
+  localStorage.setItem('sm_drive_folder', target);
+  if (!silent) toast('⏳ Đang quét thư mục Google Drive...');
+  const res = await window.pywebview.api.scan_drive_folder(target);
+  if (!res || !res.ok) {
+    if (!silent) toast(res?.error || 'Không quét được thư mục');
+    return;
+  }
+  const existing = new Set(state.driveTracks.map(x => x.uri));
+  const fresh = res.tracks.filter(x => !existing.has(x.uri));
+  if (fresh.length) {
+    state.driveTracks = [...fresh, ...state.driveTracks];
+    localStorage.setItem('sm_drive', JSON.stringify(state.driveTracks));
+    renderMain();
+  }
+  if (!silent || fresh.length) {
+    toast(`✓ Đã đồng bộ ${fresh.length} bài mới (tổng ${res.tracks.length} bài)`);
+  }
+}
+
 async function addDriveTrack() {
   const urlEl = document.getElementById('driveUrl');
   const titleEl = document.getElementById('driveTitle');
@@ -666,19 +720,7 @@ async function addDriveTrack() {
   if (!raw.startsWith('http')) return toast('URL không hợp lệ');
 
   if (raw.includes('drive.google.com') && raw.includes('/folders/')) {
-    if (window.pywebview && window.pywebview.api && window.pywebview.api.scan_drive_folder) {
-      toast('⏳ Đang quét thư mục Google Drive...');
-      const res = await window.pywebview.api.scan_drive_folder(raw);
-      if (!res || !res.ok) return toast(res?.error || 'Không quét được thư mục');
-      const existing = new Set(state.driveTracks.map(x => x.uri));
-      const fresh = res.tracks.filter(x => !existing.has(x.uri));
-      state.driveTracks = [...fresh, ...state.driveTracks];
-      localStorage.setItem('sm_drive', JSON.stringify(state.driveTracks));
-      renderMain();
-      return toast(`✓ Đã quét ${res.tracks.length} bài (${fresh.length} bài mới)`);
-    } else {
-      return toast('Hãy mở bằng Starmusic.exe (hoặc bản Android APK) để quét Folder Drive tự động!');
-    }
+    return syncSavedDriveFolder(raw, false);
   }
 
   const norm = normalizeDriveUrl(raw);
@@ -699,6 +741,25 @@ async function addDriveTrack() {
 function deleteDriveTrack(id) {
   state.driveTracks = state.driveTracks.filter(x => x.id !== id);
   localStorage.setItem('sm_drive', JSON.stringify(state.driveTracks));
+  renderMain();
+}
+
+function movePlaylistTrack(plId, idx, delta) {
+  const pl = state.playlists.find(p => p.id === plId);
+  if (!pl) return;
+  const target = idx + delta;
+  if (target < 0 || target >= pl.tracks.length) return;
+  const [item] = pl.tracks.splice(idx, 1);
+  pl.tracks.splice(target, 0, item);
+  localStorage.setItem('sm_playlists', JSON.stringify(state.playlists));
+  renderMain();
+}
+
+function removePlaylistTrack(plId, trackId) {
+  const pl = state.playlists.find(p => p.id === plId);
+  if (!pl) return;
+  pl.tracks = pl.tracks.filter(t => t.id !== trackId);
+  localStorage.setItem('sm_playlists', JSON.stringify(state.playlists));
   renderMain();
 }
 
@@ -1060,10 +1121,13 @@ function renderMain(loading = false) {
   } else if (state.tab === 2) {
     main.innerHTML = `
       <div class="card">
-        <div class="section-title">☁️ ${t('driveTitle')}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <div class="section-title" style="margin:0;">☁️ ${t('driveTitle')}</div>
+          ${state.savedDriveFolder ? `<button class="btn-outline" style="padding:5px 12px;font-size:12px;" onclick="syncSavedDriveFolder(state.savedDriveFolder, false)">🔄 Đồng bộ lại</button>` : ''}
+        </div>
         <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">${t('driveDesc')}</p>
         <div style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;">
-          <input class="input" id="driveUrl" placeholder="${t('urlHint')}" />
+          <input class="input" id="driveUrl" value="${esc(state.savedDriveFolder)}" placeholder="${t('urlHint')}" />
           <input class="input" id="driveTitle" placeholder="${t('titleHint')}" />
           <input class="input" id="driveArtist" placeholder="${t('artistHint')}" />
           <button class="btn" onclick="addDriveTrack()">${t('addDrive')}</button>
@@ -1075,6 +1139,7 @@ function renderMain(loading = false) {
     const openPl = state.playlists.find(p => p.id === state.openPlaylistId);
     if (openPl) {
       window._openPlTracks = openPl.tracks;
+      const curId = state.queue[state.currentIndex]?.id;
       main.innerHTML = `
         <div class="card" style="display:flex;align-items:center;justify-content:space-between;">
           <div style="display:flex;align-items:center;gap:10px;">
@@ -1086,7 +1151,18 @@ function renderMain(loading = false) {
           </div>
           ${openPl.tracks.length ? `<button class="btn" onclick="playQueue(window._openPlTracks, 0)">▶ ${t('playAll')}</button>` : ''}
         </div>
-        ${openPl.tracks.length ? renderTrackList(openPl.tracks, 'window._openPlTracks') : `<div class="empty">Empty playlist</div>`}
+        ${openPl.tracks.length ? `<div class="track-list">${openPl.tracks.map((tr, i) => `
+          <div class="track-row ${tr.id === curId ? 'active' : ''}" onclick="playQueue(window._openPlTracks, ${i})">
+            <div class="art">${tr.artwork ? `<img src="${esc(tr.artwork)}">` : '♪'}</div>
+            <div class="track-info">
+              <div class="track-title">${esc(tr.title)}</div>
+              <div class="track-artist">${esc(tr.artist)}</div>
+            </div>
+            ${i > 0 ? `<button class="icon-btn" style="color:var(--green);" onclick="event.stopPropagation(); movePlaylistTrack('${openPl.id}', ${i}, -1)" title="Move Up">▲</button>` : ''}
+            ${i < openPl.tracks.length - 1 ? `<button class="icon-btn" style="color:var(--green);" onclick="event.stopPropagation(); movePlaylistTrack('${openPl.id}', ${i}, 1)" title="Move Down">▼</button>` : ''}
+            <button class="icon-btn" onclick="event.stopPropagation(); removePlaylistTrack('${openPl.id}', '${tr.id}')" title="Remove">🗑</button>
+          </div>
+        `).join('')}</div>` : `<div class="empty">Empty playlist</div>`}
       `;
     } else {
       main.innerHTML = `
@@ -1157,8 +1233,14 @@ window.addEventListener('keydown', e => {
   }
 });
 
+setVolume(Math.round((state.volume ?? 1) * 100));
 updateChrome();
 renderMain();
+window.addEventListener('pywebviewready', () => {
+  if (state.savedDriveFolder) {
+    syncSavedDriveFolder(state.savedDriveFolder, true);
+  }
+});
 </script>
 </body>
 </html>

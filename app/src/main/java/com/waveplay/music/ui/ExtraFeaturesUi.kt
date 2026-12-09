@@ -637,7 +637,7 @@ fun SleepTimerDialog(
     onDismiss: () -> Unit,
     onSelectMinutes: (Int) -> Unit
 ) {
-    val options = listOf(0, 15, 30, 45, 60)
+    val options = listOf(0, 10, 15, 30, 45, 60)
 
     AlertDialog(
         onDismissRequest = onDismiss,

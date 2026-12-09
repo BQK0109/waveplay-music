@@ -75,6 +75,7 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val appVolume: Float = 1.0f,
     val searchQuery: String = "",
     val lyricsResult: LyricsResult = LyricsResult(),
     val isLoadingLyrics: Boolean = false,
@@ -150,6 +151,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         loadTrendingAudius()
         connectToService()
         startProgressUpdater()
+        val savedFolder = _uiState.value.savedDriveFolderUrl
+        if (savedFolder.isNotBlank()) {
+            syncGoogleDriveFolder(savedFolder, silent = true)
+        }
     }
 
     private fun loadUserPrefs() {
@@ -191,6 +196,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     val controller = future.get()
                     mediaController = controller
                     controller.addListener(playerListener)
+                    controller.volume = _uiState.value.appVolume
                     syncFromController(controller)
                 } catch (_: Exception) {
                     // Service connection failed
@@ -444,11 +450,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun syncGoogleDriveFolder(folderUrl: String) {
+    fun syncGoogleDriveFolder(folderUrl: String, silent: Boolean = false) {
         val trimmed = folderUrl.trim()
         if (trimmed.isBlank()) return
         userPrefsRepo.saveDriveFolderUrl(trimmed)
-        _uiState.update { it.copy(savedDriveFolderUrl = trimmed, isImportingCloud = true) }
+        _uiState.update { it.copy(savedDriveFolderUrl = trimmed, isImportingCloud = !silent) }
 
         viewModelScope.launch {
             val result = CloudLinkHelper.scanGoogleDriveFolder(trimmed)
@@ -457,17 +463,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     val existingUris = _uiState.value.onlineTracks.map { it.uri }.toSet()
                     val fresh = scanned.filterNot { it.uri in existingUris }
                     val merged = fresh + _uiState.value.onlineTracks
-                    onlineRepo.saveOnlineTracks(merged)
-                    val msg = if (_uiState.value.language == "en") {
-                        "Synced ${scanned.size} songs (${fresh.size} new) from Google Drive folder!"
-                    } else {
-                        "Đã quét ${scanned.size} bài nhạc (${fresh.size} bài mới) từ thư mục Google Drive!"
+                    if (fresh.isNotEmpty()) {
+                        onlineRepo.saveOnlineTracks(merged)
+                    }
+                    val msg = when {
+                        silent && fresh.isEmpty() -> null
+                        _uiState.value.language == "en" -> "Synced ${scanned.size} songs (${fresh.size} new) from Google Drive!"
+                        else -> "Đã tự động cập nhật ${fresh.size} bài mới từ Google Drive (tổng ${scanned.size} bài)!"
                     }
                     _uiState.update {
                         it.copy(
                             onlineTracks = merged,
                             isImportingCloud = false,
-                            infoMessage = msg
+                            infoMessage = msg ?: it.infoMessage
                         )
                     }
                 },
@@ -475,7 +483,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isImportingCloud = false,
-                            errorMessage = err.localizedMessage ?: "Không quét được thư mục Google Drive"
+                            errorMessage = if (silent) it.errorMessage else (err.localizedMessage ?: "Không quét được thư mục Google Drive")
                         )
                     }
                 }
@@ -642,6 +650,27 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 infoMessage = "Đã xóa bài khỏi playlist"
             )
         }
+    }
+
+    fun moveTrackInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
+        val updated = _uiState.value.playlists.map { pl ->
+            if (pl.id == playlistId && fromIndex in pl.tracks.indices && toIndex in pl.tracks.indices && fromIndex != toIndex) {
+                val mutable = pl.tracks.toMutableList()
+                val item = mutable.removeAt(fromIndex)
+                mutable.add(toIndex, item)
+                pl.copy(tracks = mutable)
+            } else {
+                pl
+            }
+        }
+        playlistRepo.savePlaylists(updated)
+        _uiState.update { it.copy(playlists = updated) }
+    }
+
+    fun setAppVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        mediaController?.volume = clamped
+        _uiState.update { it.copy(appVolume = clamped) }
     }
 
     fun updateSearchQuery(query: String) {

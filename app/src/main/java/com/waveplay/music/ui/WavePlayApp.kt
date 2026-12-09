@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
@@ -68,6 +69,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -763,6 +766,9 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                             onTrackClick = { index ->
                                 viewModel.playFromList(openPlaylist.tracks, index)
                             },
+                            onMoveTrack = { fromIdx, toIdx ->
+                                viewModel.moveTrackInPlaylist(openPlaylist.id, fromIdx, toIdx)
+                            },
                             onRemoveTrack = { trackId ->
                                 viewModel.removeTrackFromPlaylist(openPlaylist.id, trackId)
                             }
@@ -938,6 +944,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 onSkipNext = { viewModel.skipNext() },
                 onSkipPrevious = { viewModel.skipPrevious() },
                 onSeekTo = { viewModel.seekTo(it) },
+                onVolumeChange = { viewModel.setAppVolume(it) },
                 onToggleShuffle = { viewModel.toggleShuffle() },
                 onCycleRepeat = { viewModel.cycleRepeatMode() }
             )
@@ -1681,6 +1688,7 @@ private fun PlaylistDetailSection(
     onPlayAll: () -> Unit,
     onShufflePlay: () -> Unit,
     onTrackClick: (Int) -> Unit,
+    onMoveTrack: (Int, Int) -> Unit,
     onRemoveTrack: (String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1768,6 +1776,8 @@ private fun PlaylistDetailSection(
                         isPlaying = currentTrackId == track.id && isPlaying,
                         onClick = { onTrackClick(index) },
                         onAddToPlaylist = null,
+                        onMoveUp = if (index > 0) ({ onMoveTrack(index, index - 1) }) else null,
+                        onMoveDown = if (index < playlist.tracks.lastIndex) ({ onMoveTrack(index, index + 1) }) else null,
                         onDelete = { onRemoveTrack(track.id) }
                     )
                 }
@@ -1783,6 +1793,8 @@ private fun TrackRow(
     isPlaying: Boolean,
     onClick: () -> Unit,
     onAddToPlaylist: (() -> Unit)?,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     onDelete: (() -> Unit)?
 ) {
     val bgColor = if (isCurrent) {
@@ -1868,6 +1880,26 @@ private fun TrackRow(
                     imageVector = Icons.Default.PlaylistAdd,
                     contentDescription = null,
                     tint = SpotifyGreen
+                )
+            }
+        }
+
+        if (onMoveUp != null) {
+            IconButton(onClick = onMoveUp, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = "Di chuyển lên",
+                    tint = AccentViolet
+                )
+            }
+        }
+
+        if (onMoveDown != null) {
+            IconButton(onClick = onMoveDown, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Di chuyển xuống",
+                    tint = AccentViolet
                 )
             }
         }
@@ -2043,6 +2075,7 @@ private fun FullPlayerContent(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onVolumeChange: (Float) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit
 ) {
@@ -2302,7 +2335,41 @@ private fun FullPlayerContent(
         }
 
         if (playerTab == 0) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { onVolumeChange(if (state.appVolume > 0.05f) 0f else 1f) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = if (state.appVolume <= 0.01f) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                        contentDescription = "Âm lượng",
+                        tint = if (state.appVolume <= 0.01f) SpotifyTextMuted else AccentAmber
+                    )
+                }
+                Slider(
+                    value = state.appVolume,
+                    onValueChange = onVolumeChange,
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = AccentAmber,
+                        activeTrackColor = AccentAmber,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${(state.appVolume * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SpotifyTextMuted,
+                    modifier = Modifier.width(36.dp),
+                    textAlign = TextAlign.End
+                )
+            }
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically

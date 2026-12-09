@@ -1,0 +1,767 @@
+package com.waveplay.music.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.waveplay.music.data.PodcastShow
+import com.waveplay.music.model.Track
+import com.waveplay.music.service.AudioEffectsManager
+import com.waveplay.music.service.EqState
+import com.waveplay.music.ui.theme.AccentAmber
+import com.waveplay.music.ui.theme.AccentViolet
+import com.waveplay.music.ui.theme.AccentVioletDark
+import com.waveplay.music.ui.theme.MidnightChipBg
+import com.waveplay.music.ui.theme.MidnightElevated
+import com.waveplay.music.ui.theme.MidnightSurface
+import com.waveplay.music.ui.theme.TextPrimary
+import com.waveplay.music.ui.theme.TextSecondary
+
+private val RADIO_CATEGORIES_VI = listOf(
+    "vn" to "Radio Việt Nam",
+    "lofi" to "Lo-fi Đêm",
+    "chill" to "Chillout",
+    "jazz" to "Jazz Đêm",
+    "acoustic" to "Acoustic",
+    "pop" to "US-UK Pop"
+)
+
+private val RADIO_CATEGORIES_EN = listOf(
+    "vn" to "Vietnam Radio",
+    "lofi" to "Night Lo-fi",
+    "chill" to "Chillout",
+    "jazz" to "Night Jazz",
+    "acoustic" to "Acoustic",
+    "pop" to "Global Pop"
+)
+
+private val PODCAST_TOPICS_VI = listOf(
+    "Podcast Việt" to "podcast việt nam",
+    "Chữa lành" to "chữa lành tâm hồn",
+    "Đêm khuya" to "kể chuyện đêm khuya",
+    "Kinh doanh" to "kinh doanh khởi nghiệp",
+    "Tiếng Anh" to "learn english podcast"
+)
+
+private val PODCAST_TOPICS_EN = listOf(
+    "Vietnam" to "podcast việt nam",
+    "Mindfulness" to "mindfulness chill",
+    "Stories" to "bedtime stories",
+    "Tech" to "technology podcast",
+    "English" to "learn english podcast"
+)
+
+@Composable
+fun RadioSectionContent(
+    language: String,
+    activeCategory: String,
+    stations: List<Track>,
+    isLoading: Boolean,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onSelectCategory: (String) -> Unit,
+    onPlayStation: (Int) -> Unit,
+    onAddToPlaylist: (Track) -> Unit
+) {
+    val categories = if (language == "en") RADIO_CATEGORIES_EN else RADIO_CATEGORIES_VI
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(categories) { (key, label) ->
+                val selected = activeCategory == key
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectCategory(key) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AccentAmber,
+                        selectedLabelColor = Color.Black,
+                        containerColor = MidnightChipBg,
+                        labelColor = TextPrimary
+                    ),
+                    border = null,
+                    shape = RoundedCornerShape(20.dp),
+                    label = { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) }
+                )
+            }
+        }
+
+        when {
+            isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = AccentAmber)
+                }
+            }
+
+            stations.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Radio, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(48.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = if (language == "en") "No radio stations loaded." else "Chưa tải được kênh Radio.",
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
+                ) {
+                    itemsIndexed(stations, key = { _, t -> t.id }) { index, station ->
+                        val isCurrent = currentTrackId == station.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isCurrent) AccentViolet.copy(alpha = 0.18f) else Color.Transparent)
+                                .clickable { onPlayStation(index) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Brush.linearGradient(listOf(AccentVioletDark, MidnightSurface))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Radio, contentDescription = null, tint = AccentAmber)
+                                if (!station.artworkUri.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = station.artworkUri,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = station.title,
+                                    color = if (isCurrent) AccentViolet else TextPrimary,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        color = AccentAmber.copy(alpha = 0.22f),
+                                        shape = RoundedCornerShape(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "LIVE",
+                                            color = AccentAmber,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = station.artist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (isCurrent && isPlaying) {
+                                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = AccentAmber)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PodcastSectionContent(
+    language: String,
+    query: String,
+    shows: List<PodcastShow>,
+    selectedShow: PodcastShow?,
+    episodes: List<Track>,
+    isLoading: Boolean,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSearch: (String?) -> Unit,
+    onOpenShow: (PodcastShow) -> Unit,
+    onCloseShow: () -> Unit,
+    onPlayEpisode: (Int) -> Unit
+) {
+    val focusManager = LocalFocusManager.current
+    val topics = if (language == "en") PODCAST_TOPICS_EN else PODCAST_TOPICS_VI
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (selectedShow != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MidnightSurface)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onCloseShow) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = null, tint = TextPrimary)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = selectedShow.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = selectedShow.author,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            if (isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = AccentViolet)
+                }
+            } else if (episodes.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (language == "en") "No episodes found in this feed." else "Không tìm thấy tập phát nào.",
+                        color = TextSecondary
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
+                ) {
+                    itemsIndexed(episodes, key = { _, ep -> ep.id }) { index, ep ->
+                        val isCurrent = currentTrackId == ep.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isCurrent) AccentViolet.copy(alpha = 0.18f) else Color.Transparent)
+                                .clickable { onPlayEpisode(index) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MidnightSurface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Podcasts, contentDescription = null, tint = AccentViolet)
+                                if (!ep.artworkUri.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = ep.artworkUri,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = ep.title,
+                                    color = if (isCurrent) AccentViolet else TextPrimary,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (ep.durationMs > 0L) {
+                                        "${ep.durationMs / 60_000} min · Full Podcast"
+                                    } else {
+                                        "Full Podcast"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AccentAmber
+                                )
+                            }
+                            if (isCurrent && isPlaying) {
+                                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = AccentViolet)
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        // Podcast Search Bar + Topics
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            placeholder = {
+                Text(if (language == "en") "Search full free podcasts..." else "Tìm kênh Podcast miễn phí...")
+            },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentViolet) },
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Default.Close, contentDescription = null)
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSearch(null)
+                        }
+                    ) {
+                        Text(if (language == "en") "Go" else "Tìm", color = AccentViolet, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    focusManager.clearFocus()
+                    onSearch(null)
+                }
+            ),
+            shape = RoundedCornerShape(24.dp)
+        )
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(topics) { (label, kw) ->
+                FilterChip(
+                    selected = query.equals(kw, ignoreCase = true),
+                    onClick = {
+                        focusManager.clearFocus()
+                        onSearch(kw)
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AccentViolet,
+                        selectedLabelColor = Color.White,
+                        containerColor = MidnightChipBg,
+                        labelColor = TextPrimary
+                    ),
+                    border = null,
+                    shape = RoundedCornerShape(20.dp),
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        if (isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = AccentViolet)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(shows, key = { it.id }) { show ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MidnightSurface),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenShow(show) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MidnightChipBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Podcasts, contentDescription = null, tint = AccentViolet)
+                                if (!show.artworkUri.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = show.artworkUri,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = show.title,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = show.author,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EqualizerDialog(
+    language: String,
+    eqState: EqState,
+    onDismiss: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectPreset: (String) -> Unit,
+    onBandChange: (Int, Int) -> Unit,
+    onBassChange: (Int) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MidnightElevated,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Equalizer, contentDescription = null, tint = AccentViolet)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (language == "en") "Equalizer & Bass" else "Bộ chỉnh âm EQ",
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                }
+                Switch(
+                    checked = eqState.enabled,
+                    onCheckedChange = onToggleEnabled,
+                    colors = SwitchDefaults.colors(checkedTrackColor = AccentViolet)
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(AudioEffectsManager.PRESETS) { preset ->
+                        val selected = eqState.activePresetId == preset.id
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectPreset(preset.id) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AccentViolet,
+                                selectedLabelColor = Color.White,
+                                containerColor = MidnightChipBg,
+                                labelColor = TextPrimary
+                            ),
+                            border = null,
+                            label = {
+                                Text(
+                                    text = if (language == "en") preset.labelEn else preset.labelVi,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                AudioEffectsManager.BAND_LABELS.forEachIndexed { idx, freq ->
+                    val level = eqState.bandsDb.getOrElse(idx) { 0 }
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(freq, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(
+                                text = "${if (level > 0) "+" else ""}$level dB",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AccentViolet,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Slider(
+                            value = level.toFloat(),
+                            onValueChange = { onBandChange(idx, it.toInt()) },
+                            valueRange = -10f..10f,
+                            enabled = eqState.enabled,
+                            colors = SliderDefaults.colors(
+                                thumbColor = AccentViolet,
+                                activeTrackColor = AccentViolet
+                            )
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (language == "en") "Bass Boost" else "Tăng âm trầm (Bass)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "${eqState.bassStrength / 10}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AccentAmber,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Slider(
+                    value = eqState.bassStrength.toFloat(),
+                    onValueChange = { onBassChange(it.toInt()) },
+                    valueRange = 0f..1000f,
+                    enabled = eqState.enabled,
+                    colors = SliderDefaults.colors(
+                        thumbColor = AccentAmber,
+                        activeTrackColor = AccentAmber
+                    )
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (language == "en") "Done" else "Xong", color = AccentViolet, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+fun SleepTimerDialog(
+    language: String,
+    remainingSec: Int?,
+    onDismiss: () -> Unit,
+    onSelectMinutes: (Int) -> Unit
+) {
+    val options = listOf(0, 15, 30, 45, 60)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MidnightElevated,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Bedtime, contentDescription = null, tint = AccentAmber)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (language == "en") "Sleep Timer" else "Hẹn giờ tắt nhạc",
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (remainingSec != null && remainingSec > 0) {
+                    val m = remainingSec / 60
+                    val s = remainingSec % 60
+                    Text(
+                        text = if (language == "en") {
+                            "Stopping in %d:%02d".format(m, s)
+                        } else {
+                            "Sẽ tạm dừng sau %d:%02d".format(m, s)
+                        },
+                        color = AccentAmber,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                options.forEach { min ->
+                    val label = when {
+                        min == 0 -> if (language == "en") "Turn Off Timer" else "Tắt hẹn giờ"
+                        else -> if (language == "en") "$min minutes" else "$min phút"
+                    }
+                    Surface(
+                        color = MidnightChipBg,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onSelectMinutes(min)
+                                onDismiss()
+                            }
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (min == 0) TextSecondary else TextPrimary,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (language == "en") "Close" else "Đóng", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+fun QueuePageContent(
+    language: String,
+    queueTracks: List<Track>,
+    currentTrackId: String?,
+    onSelectIndex: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (queueTracks.isEmpty()) {
+        Box(modifier = modifier.padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = if (language == "en") "Queue is empty." else "Hàng đợi phát đang trống.",
+                color = TextSecondary,
+                textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        itemsIndexed(queueTracks, key = { idx, t -> "${idx}_${t.id}" }) { index, track ->
+            val isCurrent = track.id == currentTrackId
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isCurrent) AccentViolet.copy(alpha = 0.22f) else Color.Transparent)
+                    .clickable { onSelectIndex(index) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${index + 1}",
+                    color = if (isCurrent) AccentAmber else TextSecondary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(26.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        color = if (isCurrent) AccentViolet else TextPrimary,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (isCurrent) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = AccentAmber)
+                }
+            }
+        }
+    }
+}

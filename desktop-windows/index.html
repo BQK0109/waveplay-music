@@ -6,16 +6,17 @@
   <title>Starmusic — Windows & Web</title>
   <style>
     :root {
-      --bg: #0a0a0a;
-      --surface: #141414;
-      --elevated: #1e1e1e;
-      --chip: #262626;
-      --green: #1ed760;
-      --green-dark: #159a43;
-      --avatar: #539bf5;
-      --text: #ffffff;
-      --muted: #a7a7a7;
-      --border: #2a2a2a;
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --elevated: #273549;
+      --chip: #283548;
+      --green: #8b5cf6;
+      --green-dark: #5b21b6;
+      --amber: #f59e0b;
+      --avatar: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
     body {
@@ -54,7 +55,8 @@
       font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
       transition: background 0.15s, color 0.15s;
     }
-    .pill.active { background: var(--green); color: #000; font-weight: 700; }
+    .pill.active { background: var(--green); color: #fff; font-weight: 700; }
+    .pill.amber.active { background: var(--amber); color: #0f172a; font-weight: 700; }
     .pill.lang-pill { color: var(--green); margin-left: auto; }
     .brand-tag {
       font-weight: 800; color: var(--green); letter-spacing: 0.4px; margin-right: 6px; font-size: 15px;
@@ -83,7 +85,7 @@
     .input:focus { border-color: var(--green); }
     .btn {
       padding: 10px 18px; border-radius: 24px; border: none;
-      background: var(--green); color: #000;
+      background: var(--green); color: #fff;
       font-weight: 700; font-size: 13px; cursor: pointer;
     }
     .btn:hover { filter: brightness(1.06); }
@@ -151,7 +153,7 @@
     }
     .mini-player {
       margin: 6px 12px 4px; border-radius: 12px;
-      background: #1a2820; overflow: hidden;
+      background: var(--surface); border: 1px solid var(--border); overflow: hidden;
     }
     .mini-row {
       display: flex; align-items: center; gap: 12px; padding: 8px 14px;
@@ -160,7 +162,7 @@
     .mini-controls { display: flex; align-items: center; gap: 6px; }
     .play-circle {
       width: 38px; height: 38px; border-radius: 50%; border: none;
-      background: var(--green); color: #000; font-weight: 900; font-size: 16px;
+      background: var(--green); color: #fff; font-weight: 900; font-size: 16px;
       cursor: pointer; display: flex; align-items: center; justify-content: center;
     }
     .progress-bar {
@@ -182,7 +184,7 @@
     /* Full Player & Synced Lyrics Modal */
     .modal-overlay {
       position: fixed; inset: 0; z-index: 100;
-      background: linear-gradient(180deg, #143520 0%, #0e1a12 45%, #0a0a0a 100%);
+      background: linear-gradient(180deg, #2b1d54 0%, #1a233a 45%, #0f172a 100%);
       display: none; flex-direction: column; padding: 18px 24px;
     }
     .modal-overlay.open { display: flex; }
@@ -247,6 +249,7 @@
       <button class="pill" id="pill1" onclick="switchTab(1)">Khám phá</button>
       <button class="pill" id="pill2" onclick="switchTab(2)">Drive</button>
       <button class="pill" id="pill3" onclick="switchTab(3)">Playlist</button>
+      <button class="pill" id="sleepPill" onclick="cycleSleepTimer()" style="color:var(--amber);">🌙</button>
       <button class="pill lang-pill" id="langPill" onclick="toggleLanguage()">VN / EN</button>
     </div>
   </header>
@@ -361,6 +364,14 @@ const state = {
   driveTracks: JSON.parse(localStorage.getItem('sm_drive') || '[]'),
   playlists: JSON.parse(localStorage.getItem('sm_playlists') || '[{"id":"fav","name":"Yêu thích","tracks":[]}]'),
   openPlaylistId: null,
+  exploreMode: 0, // 0 = Music, 1 = Radio 24/7, 2 = Podcast
+  radioTracks: [],
+  radioCat: 'vn',
+  podcastShows: [],
+  openPodcast: null,
+  podcastEpisodes: [],
+  podcastQuery: '',
+  sleepSec: 0,
   onlineQuery: '',
   onlyFull: false,
   suggestions: [],
@@ -457,6 +468,95 @@ function pickLocalFiles(files) {
   state.localTracks = [...added, ...state.localTracks];
   renderMain();
   toast(`+${added.length} ${t('songs')}`);
+}
+
+let sleepInterval = null;
+function cycleSleepTimer() {
+  const steps = [0, 15, 30, 45, 60];
+  const curMin = Math.ceil((state.sleepSec || 0) / 60);
+  const nextMin = steps.find(m => m > curMin) ?? 0;
+  clearInterval(sleepInterval);
+  if (nextMin === 0) {
+    state.sleepSec = 0;
+    document.getElementById('sleepPill').textContent = '🌙';
+    return toast(state.lang === 'en' ? 'Sleep timer off' : 'Đã tắt hẹn giờ');
+  }
+  state.sleepSec = nextMin * 60;
+  toast(state.lang === 'en' ? `Sleep timer: ${nextMin}m` : `Hẹn giờ tắt nhạc: ${nextMin} phút`);
+  const updatePill = () => {
+    const m = Math.floor(state.sleepSec / 60), s = state.sleepSec % 60;
+    document.getElementById('sleepPill').textContent = `🌙 ${m}:${s < 10 ? '0' : ''}${s}`;
+  };
+  updatePill();
+  sleepInterval = setInterval(() => {
+    state.sleepSec--;
+    if (state.sleepSec <= 0) {
+      clearInterval(sleepInterval);
+      audio.pause();
+      document.getElementById('sleepPill').textContent = '🌙';
+      toast(state.lang === 'en' ? 'Sleep timer finished' : 'Hết giờ hẹn — đã tạm dừng nhạc');
+    } else {
+      updatePill();
+    }
+  }, 1000);
+}
+
+async function loadRadio(cat = 'vn') {
+  state.radioCat = cat;
+  renderMain(true);
+  const map = {
+    vn: 'countrycode=VN',
+    lofi: 'tag=lofi',
+    chill: 'tag=chillout',
+    jazz: 'tag=jazz',
+    acoustic: 'tag=acoustic',
+    pop: 'tag=pop'
+  };
+  try {
+    const q = map[cat] || 'countrycode=VN';
+    const data = await fetch(`https://de1.api.radio-browser.info/json/stations/search?${q}&hidebroken=true&order=votes&reverse=true&limit=25`).then(r => r.json());
+    state.radioTracks = (data || []).filter(x => (x.url_resolved || x.url || '').startsWith('http')).map(x => ({
+      id: 'rad_' + x.stationuuid,
+      title: x.name || 'Radio Live',
+      artist: [x.country, (x.tags || '').split(',').slice(0,2).join(' · ')].filter(Boolean).join(' • ') || 'Radio 24/7',
+      uri: x.url_resolved || x.url,
+      artwork: (x.favicon || '').startsWith('http') ? x.favicon : null,
+      sourceLabel: 'LIVE'
+    }));
+  } catch {}
+  renderMain();
+}
+
+async function searchPodcasts(q) {
+  const query = (q ?? state.podcastQuery).trim() || 'podcast việt nam';
+  state.podcastQuery = query;
+  state.openPodcast = null;
+  state.podcastEpisodes = [];
+  renderMain(true);
+  try {
+    const data = await fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(query) + '&country=vn&media=podcast&entity=podcast&limit=18').then(r => r.json());
+    state.podcastShows = (data.results || []).filter(x => x.feedUrl).map(x => ({
+      id: String(x.collectionId), title: x.collectionName, author: x.artistName,
+      artwork: x.artworkUrl600 || x.artworkUrl100 || '', feedUrl: x.feedUrl
+    }));
+  } catch {}
+  renderMain();
+}
+
+async function openPodcastShow(idx) {
+  const show = state.podcastShows[idx];
+  if (!show) return;
+  state.openPodcast = show;
+  state.podcastEpisodes = [];
+  renderMain(true);
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.load_podcast_episodes) {
+    const res = await window.pywebview.api.load_podcast_episodes(show.feedUrl, show.title, show.author, show.artwork);
+    if (res && res.ok) state.podcastEpisodes = res.episodes || [];
+    else toast(res?.error || 'Không tải được tập Podcast');
+  } else {
+    toast('Mở bằng Starmusic.exe để tải RSS Podcast!');
+  }
+  renderMain();
 }
 
 async function loadTrending() {
@@ -890,24 +990,73 @@ function renderMain(loading = false) {
       ${state.localTracks.length ? renderTrackList(state.localTracks, 'state.localTracks') : `<div class="empty">${t('localEmpty').replace('\n','<br>')}</div>`}
     `;
   } else if (state.tab === 1) {
-    const displayed = state.onlyFull ? state.onlineTracks.filter(x => x.sourceLabel === 'Full') : state.onlineTracks;
-    window._displayedOnline = displayed;
-    const topics = [['', t('trending')], ['nhạc việt', 'Nhạc Việt'], ['ballad việt', 'Ballad'], ['rap việt', 'Rap'], ['us uk pop', 'US-UK'], ['kpop', 'K-Pop'], ['lofi chill', 'Lofi'], ['edm', 'EDM']];
-    main.innerHTML = `
-      <div class="search-wrap">
-        <div class="search-row">
-          <input class="input" id="onlineSearchInput" value="${esc(state.onlineQuery)}" placeholder="${t('searchOnline')}"
-            oninput="onOnlineInput(this.value)" onkeydown="if(event.key==='Enter') searchOnline(this.value)" />
-          <button class="btn" onclick="searchOnline(document.getElementById('onlineSearchInput').value)">${t('searchBtn')}</button>
-        </div>
-        <div class="suggestions" id="sugBox" style="display:none;"></div>
+    const subBar = `
+      <div class="chips-row" style="margin-bottom:12px;">
+        <button class="pill ${state.exploreMode === 0 ? 'active' : ''}" onclick="state.exploreMode=0; renderMain();">${state.lang === 'en' ? 'Music' : 'Nhạc'}</button>
+        <button class="pill amber ${state.exploreMode === 1 ? 'active' : ''}" onclick="state.exploreMode=1; if(!state.radioTracks.length) loadRadio('vn'); else renderMain();">📻 Radio 24/7</button>
+        <button class="pill ${state.exploreMode === 2 ? 'active' : ''}" onclick="state.exploreMode=2; if(!state.podcastShows.length) searchPodcasts('podcast việt nam'); else renderMain();">🎙️ Podcast</button>
       </div>
-      <div class="chips-row">
-        <button class="pill ${state.onlyFull ? 'active' : ''}" onclick="state.onlyFull=!state.onlyFull; renderMain();">${t('onlyFull')}</button>
-        ${topics.map(([kw, lbl]) => `<button class="pill ${(kw === '' && !state.onlineQuery) || state.onlineQuery === kw ? 'active' : ''}" onclick="searchOnline('${kw}')">${lbl}</button>`).join('')}
-      </div>
-      ${loading ? `<div class="empty">⏳ ...</div>` : (displayed.length ? renderTrackList(displayed, 'window._displayedOnline') : `<div class="empty">No results</div>`)}
     `;
+    if (state.exploreMode === 1) {
+      const rCats = [['vn','Radio Việt Nam'],['lofi','Lo-fi Đêm'],['chill','Chillout'],['jazz','Jazz Đêm'],['acoustic','Acoustic'],['pop','US-UK Pop']];
+      window._radioList = state.radioTracks;
+      main.innerHTML = subBar + `
+        <div class="chips-row">
+          ${rCats.map(([k, lbl]) => `<button class="pill amber ${state.radioCat === k ? 'active' : ''}" onclick="loadRadio('${k}')">${lbl}</button>`).join('')}
+        </div>
+        ${loading ? `<div class="empty">⏳ ...</div>` : (state.radioTracks.length ? renderTrackList(state.radioTracks, 'window._radioList') : `<div class="empty">No stations</div>`)}
+      `;
+    } else if (state.exploreMode === 2) {
+      if (state.openPodcast) {
+        window._podEps = state.podcastEpisodes;
+        main.innerHTML = subBar + `
+          <div class="card" style="display:flex;align-items:center;gap:12px;">
+            <button class="btn-outline" onclick="state.openPodcast=null; renderMain();">←</button>
+            <div>
+              <div style="font-weight:800;font-size:16px;">${esc(state.openPodcast.title)}</div>
+              <div style="font-size:12px;color:var(--muted);">${esc(state.openPodcast.author)}</div>
+            </div>
+          </div>
+          ${loading ? `<div class="empty">⏳ ...</div>` : (state.podcastEpisodes.length ? renderTrackList(state.podcastEpisodes, 'window._podEps') : `<div class="empty">No episodes</div>`)}
+        `;
+      } else {
+        main.innerHTML = subBar + `
+          <div class="search-row" style="margin-bottom:12px;">
+            <input class="input" id="podInput" value="${esc(state.podcastQuery)}" placeholder="Tìm Podcast..." onkeydown="if(event.key==='Enter') searchPodcasts(this.value)" />
+            <button class="btn" onclick="searchPodcasts(document.getElementById('podInput').value)">${t('searchBtn')}</button>
+          </div>
+          ${loading ? `<div class="empty">⏳ ...</div>` : state.podcastShows.map((sh, i) => `
+            <div class="track-row" onclick="openPodcastShow(${i})">
+              <div class="art">${sh.artwork ? `<img src="${esc(sh.artwork)}">` : '🎙️'}</div>
+              <div class="track-info">
+                <div class="track-title">${esc(sh.title)}</div>
+                <div class="track-artist">${esc(sh.author)}</div>
+              </div>
+              <span style="color:var(--amber);font-weight:700;">→</span>
+            </div>
+          `).join('')}
+        `;
+      }
+    } else {
+      const displayed = state.onlyFull ? state.onlineTracks.filter(x => x.sourceLabel === 'Full') : state.onlineTracks;
+      window._displayedOnline = displayed;
+      const topics = [['', t('trending')], ['nhạc việt', 'Nhạc Việt'], ['ballad việt', 'Ballad'], ['rap việt', 'Rap'], ['us uk pop', 'US-UK'], ['kpop', 'K-Pop'], ['lofi chill', 'Lofi'], ['edm', 'EDM']];
+      main.innerHTML = subBar + `
+        <div class="search-wrap">
+          <div class="search-row">
+            <input class="input" id="onlineSearchInput" value="${esc(state.onlineQuery)}" placeholder="${t('searchOnline')}"
+              oninput="onOnlineInput(this.value)" onkeydown="if(event.key==='Enter') searchOnline(this.value)" />
+            <button class="btn" onclick="searchOnline(document.getElementById('onlineSearchInput').value)">${t('searchBtn')}</button>
+          </div>
+          <div class="suggestions" id="sugBox" style="display:none;"></div>
+        </div>
+        <div class="chips-row">
+          <button class="pill ${state.onlyFull ? 'active' : ''}" onclick="state.onlyFull=!state.onlyFull; renderMain();">${t('onlyFull')}</button>
+          ${topics.map(([kw, lbl]) => `<button class="pill ${(kw === '' && !state.onlineQuery) || state.onlineQuery === kw ? 'active' : ''}" onclick="searchOnline('${kw}')">${lbl}</button>`).join('')}
+        </div>
+        ${loading ? `<div class="empty">⏳ ...</div>` : (displayed.length ? renderTrackList(displayed, 'window._displayedOnline') : `<div class="empty">No results</div>`)}
+      `;
+    }
   } else if (state.tab === 2) {
     main.innerHTML = `
       <div class="card">

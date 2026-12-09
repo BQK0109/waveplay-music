@@ -7,6 +7,7 @@ import tempfile
 import threading
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
 
@@ -265,6 +266,39 @@ class DesktopApi:
         tracks.sort(key=lambda x: x["title"].lower())
         return {"ok": True, "tracks": tracks}
 
+    def load_podcast_episodes(self, feed_url: str, show_title: str, author: str, artwork: str = "") -> dict:
+        try:
+            req = urllib.request.Request(
+                feed_url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Starmusic/3.0"},
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                xml_bytes = resp.read()
+            root = ET.fromstring(xml_bytes)
+            episodes = []
+            for idx, item in enumerate(root.findall(".//item")[:25]):
+                enclosure = item.find("enclosure")
+                if enclosure is None:
+                    continue
+                url = (enclosure.attrib.get("url") or "").strip()
+                if not url.startswith("http"):
+                    continue
+                title_el = item.find("title")
+                title = (title_el.text or "").strip() if title_el is not None else f"{show_title} #{idx + 1}"
+                episodes.append(
+                    {
+                        "id": f"pod_{abs(hash(url))}_{idx}",
+                        "title": title,
+                        "artist": author or show_title,
+                        "uri": url,
+                        "artwork": artwork or None,
+                        "sourceLabel": "Podcast",
+                    }
+                )
+            return {"ok": True, "episodes": episodes}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
 
 def main() -> None:
     global PROXY_PORT
@@ -277,7 +311,7 @@ def main() -> None:
         width=1120,
         height=760,
         min_size=(480, 640),
-        background_color="#0A0A0A",
+        background_color="#0F172A",
     )
     webview.start()
 

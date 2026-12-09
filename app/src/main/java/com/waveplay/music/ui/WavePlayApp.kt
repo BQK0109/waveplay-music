@@ -38,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
@@ -126,6 +128,9 @@ import com.waveplay.music.data.CloudLinkHelper
 import com.waveplay.music.data.SearchSuggestion
 import com.waveplay.music.model.Playlist
 import com.waveplay.music.model.Track
+import com.waveplay.music.ui.theme.AccentAmber
+import com.waveplay.music.ui.theme.AccentViolet
+import com.waveplay.music.ui.theme.MidnightSurface
 import com.waveplay.music.ui.theme.SpotifyAvatarBlue
 import com.waveplay.music.ui.theme.SpotifyBlack
 import com.waveplay.music.ui.theme.SpotifyChipBg
@@ -164,17 +169,21 @@ private val QUICK_ONLINE_TOPICS_EN = listOf(
 @Composable
 fun WavePlayApp(viewModel: MusicViewModel) {
     val state by viewModel.uiState.collectAsState()
+    val eqState by viewModel.eqState.collectAsState()
     val s = remember(state.language) { stringsFor(state.language) }
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var exploreSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Music, 1 = Radio 24/7, 2 = Podcast
     var selectedPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var showAddOnlineDialog by remember { mutableStateOf(false) }
     var showScanFolderDialog by remember { mutableStateOf(false) }
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var showEqDialog by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
     var playlistToRename by remember { mutableStateOf<Playlist?>(null) }
     var trackToAddToPlaylist by remember { mutableStateOf<Track?>(null) }
     var showFullPlayer by remember { mutableStateOf(false) }
@@ -255,9 +264,12 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 userInitial = userInitial,
                 selectedTab = selectedTab,
                 language = state.language,
+                hasSleepTimer = state.sleepTimerRemainingSec != null,
                 s = s,
                 onAvatarClick = { selectedTab = 4 },
                 onQuickTabSelect = { selectedTab = it },
+                onOpenEq = { showEqDialog = true },
+                onOpenSleepTimer = { showSleepTimerDialog = true },
                 onToggleLanguage = {
                     viewModel.setLanguage(if (state.language == "vi") "en" else "vi")
                 }
@@ -268,7 +280,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 ExtendedFloatingActionButton(
                     onClick = { showCreatePlaylistDialog = true },
                     containerColor = SpotifyGreen,
-                    contentColor = Color.Black,
+                    contentColor = Color.White,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text(s.createPlaylist, fontWeight = FontWeight.Bold) }
                 )
@@ -439,7 +451,65 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 }
 
                 1 -> {
-                    // ===== TAB 1: EXPLORE / ONLINE SEARCH =====
+                    // ===== TAB 1: EXPLORE (MUSIC | RADIO 24/7 | PODCAST) =====
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HeaderPill(
+                            label = if (state.language == "en") "Music" else "Nhạc",
+                            selected = exploreSubTab == 0,
+                            onClick = { exploreSubTab = 0 }
+                        )
+                        HeaderPill(
+                            label = "Radio 24/7",
+                            selected = exploreSubTab == 1,
+                            onClick = {
+                                exploreSubTab = 1
+                                if (state.radioTracks.isEmpty()) viewModel.loadRadio()
+                            }
+                        )
+                        HeaderPill(
+                            label = "Podcast",
+                            selected = exploreSubTab == 2,
+                            onClick = {
+                                exploreSubTab = 2
+                                if (state.podcastShows.isEmpty()) viewModel.searchPodcasts("podcast việt nam")
+                            }
+                        )
+                    }
+
+                    if (exploreSubTab == 1) {
+                        RadioSectionContent(
+                            language = state.language,
+                            activeCategory = state.radioCategory,
+                            stations = state.radioTracks,
+                            isLoading = state.isLoadingRadio,
+                            currentTrackId = state.currentTrack?.id,
+                            isPlaying = state.isPlaying,
+                            onSelectCategory = { viewModel.loadRadio(it) },
+                            onPlayStation = { idx -> viewModel.playFromList(state.radioTracks, idx) },
+                            onAddToPlaylist = { track -> trackToAddToPlaylist = track }
+                        )
+                    } else if (exploreSubTab == 2) {
+                        PodcastSectionContent(
+                            language = state.language,
+                            query = state.podcastQuery,
+                            shows = state.podcastShows,
+                            selectedShow = state.selectedPodcast,
+                            episodes = state.podcastEpisodes,
+                            isLoading = state.isLoadingPodcasts,
+                            currentTrackId = state.currentTrack?.id,
+                            isPlaying = state.isPlaying,
+                            onQueryChange = { viewModel.updatePodcastQuery(it) },
+                            onSearch = { viewModel.searchPodcasts(it) },
+                            onOpenShow = { viewModel.openPodcastShow(it) },
+                            onCloseShow = { viewModel.closePodcastShow() },
+                            onPlayEpisode = { idx -> viewModel.playFromList(state.podcastEpisodes, idx) }
+                        )
+                    } else {
                     OutlinedTextField(
                         value = state.audiusQuery,
                         onValueChange = { viewModel.updateAudiusQuery(it) },
@@ -643,6 +713,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                             }
                         }
                     }
+                    }
                 }
 
                 2 -> {
@@ -823,6 +894,27 @@ fun WavePlayApp(viewModel: MusicViewModel) {
         )
     }
 
+    if (showEqDialog) {
+        EqualizerDialog(
+            language = state.language,
+            eqState = eqState,
+            onDismiss = { showEqDialog = false },
+            onToggleEnabled = { viewModel.setEqEnabled(it) },
+            onSelectPreset = { viewModel.applyEqPreset(it) },
+            onBandChange = { idx, db -> viewModel.setEqBand(idx, db) },
+            onBassChange = { viewModel.setBassStrength(it) }
+        )
+    }
+
+    if (showSleepTimerDialog) {
+        SleepTimerDialog(
+            language = state.language,
+            remainingSec = state.sleepTimerRemainingSec,
+            onDismiss = { showSleepTimerDialog = false },
+            onSelectMinutes = { viewModel.setSleepTimer(it) }
+        )
+    }
+
     if (showFullPlayer && state.currentTrack != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -838,6 +930,9 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 onCollapse = { showFullPlayer = false },
                 onToggleFavorite = { state.currentTrack?.let { viewModel.toggleFavorite(it) } },
                 onAddCurrentToPlaylist = { state.currentTrack?.let { trackToAddToPlaylist = it } },
+                onOpenEq = { showEqDialog = true },
+                onOpenSleepTimer = { showSleepTimerDialog = true },
+                onSelectQueueIndex = { viewModel.playQueueItemAt(it) },
                 onReloadLyrics = { viewModel.reloadCurrentLyrics() },
                 onTogglePlayPause = { viewModel.togglePlayPause() },
                 onSkipNext = { viewModel.skipNext() },
@@ -855,9 +950,12 @@ private fun SpotifyStyleTopHeader(
     userInitial: String,
     selectedTab: Int,
     language: String,
+    hasSleepTimer: Boolean,
     s: AppStrings,
     onAvatarClick: () -> Unit,
     onQuickTabSelect: (Int) -> Unit,
+    onOpenEq: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
     onToggleLanguage: () -> Unit
 ) {
     Row(
@@ -865,15 +963,15 @@ private fun SpotifyStyleTopHeader(
             .fillMaxWidth()
             .background(SpotifyBlack)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // User Avatar Circle (like Spotify's top-left 'N' circle)
+        // User Avatar Circle in Warm Amber #F59E0B
         Box(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(SpotifyAvatarBlue)
+                .background(AccentAmber)
                 .clickable(onClick = onAvatarClick),
             contentAlignment = Alignment.Center
         ) {
@@ -885,7 +983,7 @@ private fun SpotifyStyleTopHeader(
             )
         }
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -927,14 +1025,25 @@ private fun SpotifyStyleTopHeader(
                     modifier = Modifier.clickable(onClick = onToggleLanguage)
                 ) {
                     Text(
-                        text = if (language == "vi") "VN / EN" else "EN / VN",
-                        color = SpotifyGreen,
+                        text = if (language == "vi") "VN/EN" else "EN/VN",
+                        color = AccentAmber,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     )
                 }
             }
+        }
+
+        IconButton(onClick = onOpenEq, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = AccentViolet)
+        }
+        IconButton(onClick = onOpenSleepTimer, modifier = Modifier.size(36.dp)) {
+            Icon(
+                Icons.Default.Bedtime,
+                contentDescription = "Sleep Timer",
+                tint = if (hasSleepTimer) AccentAmber else SpotifyTextMuted
+            )
         }
     }
 }
@@ -946,13 +1055,13 @@ private fun HeaderPill(
     onClick: () -> Unit
 ) {
     Surface(
-        color = if (selected) SpotifyGreen else SpotifyChipBg,
+        color = if (selected) AccentViolet else SpotifyChipBg,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.clickable(onClick = onClick)
     ) {
         Text(
             text = label,
-            color = if (selected) Color.Black else Color.White,
+            color = Color.White,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
@@ -1821,7 +1930,7 @@ private fun FloatingMiniPlayerBar(
     onCycleRepeat: () -> Unit
 ) {
     Surface(
-        color = Color(0xFF1A2820),
+        color = MidnightSurface,
         shape = RoundedCornerShape(12.dp),
         tonalElevation = 6.dp,
         modifier = Modifier
@@ -1926,6 +2035,9 @@ private fun FullPlayerContent(
     onCollapse: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddCurrentToPlaylist: () -> Unit,
+    onOpenEq: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onSelectQueueIndex: (Int) -> Unit,
     onReloadLyrics: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -1936,10 +2048,10 @@ private fun FullPlayerContent(
 ) {
     val track = state.currentTrack ?: return
     var sliderDragPosition by remember(track.id) { mutableStateOf<Float?>(null) }
-    var playerTab by rememberSaveable { mutableIntStateOf(0) }
+    var playerTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Playing, 1 = Lyrics, 2 = Queue
 
     val bgGradient = Brush.verticalGradient(
-        colors = listOf(Color(0xFF143520), Color(0xFF0E1A12), SpotifyBlack)
+        colors = listOf(Color(0xFF2B1D54), Color(0xFF1A233A), SpotifyBlack)
     )
 
     Column(
@@ -1948,7 +2060,7 @@ private fun FullPlayerContent(
             .fillMaxHeight(0.94f)
             .background(bgGradient)
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -1975,6 +2087,11 @@ private fun FullPlayerContent(
                         selected = playerTab == 1,
                         onClick = { playerTab = 1 }
                     )
+                    PlayerPagePill(
+                        label = if (state.language == "en") "Queue" else "Hàng đợi",
+                        selected = playerTab == 2,
+                        onClick = { playerTab = 2 }
+                    )
                 }
             }
 
@@ -1982,75 +2099,101 @@ private fun FullPlayerContent(
                 Icon(
                     imageVector = Icons.Default.PlaylistAdd,
                     contentDescription = s.addToPlaylist,
-                    tint = SpotifyGreen
+                    tint = AccentViolet
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        if (playerTab == 0) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                TrackArtwork(
-                    artworkUri = track.artworkUri,
-                    isOnline = track.isOnline,
+        when (playerTab) {
+            0 -> {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth(0.78f)
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = track.artist,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SpotifyTextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(onClick = onToggleFavorite) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = null,
-                            tint = if (isFavorite) SpotifyGreen else Color.White,
-                            modifier = Modifier.size(28.dp)
-                        )
+                    TrackArtwork(
+                        artworkUri = track.artworkUri,
+                        isOnline = track.isOnline,
+                        modifier = Modifier
+                            .fillMaxWidth(0.76f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SpotifyTextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = onOpenEq) {
+                            Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = AccentViolet)
+                        }
+                        IconButton(onClick = onOpenSleepTimer) {
+                            Icon(
+                                Icons.Default.Bedtime,
+                                contentDescription = "Sleep Timer",
+                                tint = if (state.sleepTimerRemainingSec != null) AccentAmber else SpotifyTextMuted
+                            )
+                        }
+                        IconButton(onClick = onToggleFavorite) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = null,
+                                tint = if (isFavorite) AccentAmber else Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 }
             }
-        } else {
-            LyricsPageContent(
-                s = s,
-                track = track,
-                state = state,
-                onSeekTo = onSeekTo,
-                onReloadLyrics = onReloadLyrics,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            )
+
+            1 -> {
+                LyricsPageContent(
+                    s = s,
+                    track = track,
+                    state = state,
+                    onSeekTo = onSeekTo,
+                    onReloadLyrics = onReloadLyrics,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
+
+            else -> {
+                QueuePageContent(
+                    language = state.language,
+                    queueTracks = state.queueTracks,
+                    currentTrackId = track.id,
+                    onSelectIndex = onSelectQueueIndex,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
         }
 
         val durationFloat = state.durationMs.coerceAtLeast(1L).toFloat()
@@ -2114,13 +2257,13 @@ private fun FullPlayerContent(
 
             Surface(
                 shape = CircleShape,
-                color = SpotifyGreen,
+                color = AccentViolet,
                 modifier = Modifier.size(64.dp)
             ) {
                 IconButton(onClick = onTogglePlayPause, modifier = Modifier.fillMaxSize()) {
                     if (state.isBuffering) {
                         CircularProgressIndicator(
-                            color = Color.Black,
+                            color = Color.White,
                             modifier = Modifier.size(28.dp),
                             strokeWidth = 3.dp
                         )
@@ -2128,7 +2271,7 @@ private fun FullPlayerContent(
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = null,
-                            tint = Color.Black,
+                            tint = Color.White,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -2215,8 +2358,8 @@ private fun PlayerPagePill(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) Color.Black else Color.White.copy(alpha = 0.75f),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }
 }

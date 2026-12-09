@@ -18,11 +18,16 @@ import com.waveplay.music.data.LocalAudioRepository
 import com.waveplay.music.data.LyricsRepository
 import com.waveplay.music.data.OnlineTrackRepository
 import com.waveplay.music.data.PlaylistRepository
+import com.waveplay.music.data.PodcastRepository
+import com.waveplay.music.data.PodcastShow
+import com.waveplay.music.data.RadioRepository
 import com.waveplay.music.data.SearchSuggestion
 import com.waveplay.music.data.UserPreferencesRepository
 import com.waveplay.music.model.LyricsResult
 import com.waveplay.music.model.Playlist
 import com.waveplay.music.model.Track
+import com.waveplay.music.service.AudioEffectsManager
+import com.waveplay.music.service.EqState
 import com.waveplay.music.service.PlaybackService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -43,6 +48,16 @@ data class PlayerUiState(
     val localTracks: List<Track> = emptyList(),
     val onlineTracks: List<Track> = emptyList(),
     val audiusTracks: List<Track> = emptyList(),
+    val radioTracks: List<Track> = emptyList(),
+    val radioCategory: String = "vn",
+    val isLoadingRadio: Boolean = false,
+    val podcastShows: List<PodcastShow> = emptyList(),
+    val selectedPodcast: PodcastShow? = null,
+    val podcastEpisodes: List<Track> = emptyList(),
+    val podcastQuery: String = "",
+    val isLoadingPodcasts: Boolean = false,
+    val queueTracks: List<Track> = emptyList(),
+    val sleepTimerRemainingSec: Int? = null,
     val playlists: List<Playlist> = emptyList(),
     val searchSuggestions: List<SearchSuggestion> = emptyList(),
     val isLoadingSuggestions: Boolean = false,
@@ -73,9 +88,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val onlineRepo = OnlineTrackRepository(application)
     private val audiusRepo = AudiusRepository()
     private val itunesRepo = ItunesRepository()
+    private val radioRepo = RadioRepository()
+    private val podcastRepo = PodcastRepository()
     private val lyricsRepo = LyricsRepository()
     private val playlistRepo = PlaylistRepository(application)
     private val userPrefsRepo = UserPreferencesRepository(application)
+
+    val eqState: StateFlow<EqState> = AudioEffectsManager.state
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -83,6 +102,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var onlineSearchJob: Job? = null
+    private var radioJob: Job? = null
+    private var podcastJob: Job? = null
+    private var sleepTimerJob: Job? = null
     private var suggestionJob: Job? = null
     private var lyricsJob: Job? = null
     private var lastLyricsTrackId: String? = null
@@ -200,7 +222,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val mediaId = mediaItem.mediaId
         val state = _uiState.value
         val playlistTracks = state.playlists.flatMap { it.tracks }
-        val found = (state.localTracks + state.audiusTracks + state.onlineTracks + playlistTracks)
+        val found = (state.localTracks + state.audiusTracks + state.onlineTracks + state.radioTracks + state.podcastEpisodes + state.queueTracks + playlistTracks)
             .firstOrNull { it.id == mediaId }
             ?: Track(
                 id = mediaId,
@@ -209,7 +231,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 album = mediaItem.mediaMetadata.albumTitle?.toString() ?: "",
                 uri = mediaItem.localConfiguration?.uri?.toString() ?: "",
                 artworkUri = mediaItem.mediaMetadata.artworkUri?.toString(),
-                isOnline = mediaId.startsWith("online_") || mediaId.startsWith("audius_") || mediaId.startsWith("itunes_") || mediaId.startsWith("drive_")
+                isOnline = mediaId.startsWith("online_") || mediaId.startsWith("audius_") || mediaId.startsWith("itunes_") || mediaId.startsWith("drive_") || mediaId.startsWith("radio_") || mediaId.startsWith("pod_")
             )
 
         val duration = mediaController?.duration?.takeIf { it > 0L } ?: found.durationMs
@@ -634,6 +656,133 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(infoMessage = null) }
     }
 
+    // ===== RADIO 24/7 =====
+    fun loadRadio(category: String = _uiState.value.radioCategory) {
+        radioJob?.cancel()
+        radioJob = viewModelScope.launch {
+            _uiState.update { it.copy(radioCategory = category, isLoadingRadio = true) }
+            val result = radioRepo.loadStations(category, limit = 25)
+            result.fold(
+                onSuccess = { stations ->
+                    _uiState.update { it.copy(radioTracks = stations, isLoadingRadio = false) }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingRadio = false,
+                            errorMessage = err.localizedMessage ?: "Không tải được danh sách Radio"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    // ===== PODCASTS =====
+    fun updatePodcastQuery(query: String) {
+        _uiState.update { it.copy(podcastQuery = query) }
+    }
+
+    fun searchPodcasts(queryOverride: String? = null) {
+        val query = (queryOverride ?: _uiState.value.podcastQuery).trim().ifBlank { "podcast việt nam" }
+        podcastJob?.cancel()
+        podcastJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    podcastQuery = if (queryOverride != null) queryOverride else it.podcastQuery,
+                    selectedPodcast = null,
+                    podcastEpisodes = emptyList(),
+                    isLoadingPodcasts = true
+                )
+            }
+            val result = podcastRepo.searchShows(query, limit = 18)
+            result.fold(
+                onSuccess = { shows ->
+                    _uiState.update { it.copy(podcastShows = shows, isLoadingPodcasts = false) }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingPodcasts = false,
+                            errorMessage = err.localizedMessage ?: "Không tải được danh sách Podcast"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun openPodcastShow(show: PodcastShow) {
+        podcastJob?.cancel()
+        podcastJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    selectedPodcast = show,
+                    podcastEpisodes = emptyList(),
+                    isLoadingPodcasts = true
+                )
+            }
+            val result = podcastRepo.loadEpisodes(show, limit = 25)
+            result.fold(
+                onSuccess = { eps ->
+                    _uiState.update { it.copy(podcastEpisodes = eps, isLoadingPodcasts = false) }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingPodcasts = false,
+                            errorMessage = err.localizedMessage ?: "Không tải được các tập Podcast"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun closePodcastShow() {
+        _uiState.update { it.copy(selectedPodcast = null, podcastEpisodes = emptyList()) }
+    }
+
+    // ===== EQUALIZER & SLEEP TIMER =====
+    fun setEqEnabled(enabled: Boolean) = AudioEffectsManager.setEnabled(enabled)
+    fun applyEqPreset(presetId: String) = AudioEffectsManager.applyPreset(presetId)
+    fun setEqBand(bandIndex: Int, levelDb: Int) = AudioEffectsManager.setBandLevel(bandIndex, levelDb)
+    fun setBassStrength(strength: Int) = AudioEffectsManager.setBassStrength(strength)
+
+    fun setSleepTimer(minutes: Int) {
+        sleepTimerJob?.cancel()
+        if (minutes <= 0) {
+            val msg = if (_uiState.value.language == "en") "Sleep timer turned off" else "Đã tắt hẹn giờ tắt nhạc"
+            _uiState.update { it.copy(sleepTimerRemainingSec = null, infoMessage = msg) }
+            return
+        }
+        val totalSec = minutes * 60
+        val msg = if (_uiState.value.language == "en") {
+            "Sleep timer set for $minutes min"
+        } else {
+            "Hẹn giờ tắt nhạc sau $minutes phút"
+        }
+        _uiState.update { it.copy(sleepTimerRemainingSec = totalSec, infoMessage = msg) }
+
+        sleepTimerJob = viewModelScope.launch {
+            var remaining = totalSec
+            while (remaining > 0 && isActive) {
+                delay(1000)
+                remaining -= 1
+                _uiState.update { it.copy(sleepTimerRemainingSec = remaining) }
+            }
+            if (isActive) {
+                mediaController?.pause()
+                val doneMsg = if (_uiState.value.language == "en") {
+                    "Sleep timer finished — playback paused"
+                } else {
+                    "Hết giờ hẹn — đã tạm dừng nhạc"
+                }
+                _uiState.update { it.copy(sleepTimerRemainingSec = null, infoMessage = doneMsg) }
+            }
+        }
+    }
+
     // ===== PLAYBACK CONTROLS =====
     fun playFromList(tracks: List<Track>, startIndex: Int) {
         val controller = mediaController ?: return
@@ -648,10 +797,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 currentTrack = selected,
+                queueTracks = tracks,
                 errorMessage = null
             )
         }
         loadLyricsForTrack(selected, forceReload = false)
+    }
+
+    fun playQueueItemAt(index: Int) {
+        val controller = mediaController ?: return
+        if (index in 0 until controller.mediaItemCount) {
+            controller.seekTo(index, 0L)
+            controller.play()
+        }
     }
 
     fun togglePlayPause() {
@@ -722,6 +880,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         onlineSearchJob?.cancel()
+        radioJob?.cancel()
+        podcastJob?.cancel()
+        sleepTimerJob?.cancel()
         suggestionJob?.cancel()
         lyricsJob?.cancel()
         mediaController?.removeListener(playerListener)

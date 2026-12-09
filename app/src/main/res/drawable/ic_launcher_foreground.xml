@@ -5,32 +5,32 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Soft neon green ambient glow -->
+    <!-- Soft Violet ambient halo -->
     <path
-        android:fillColor="#261ED760"
+        android:fillColor="#2A8B5CF6"
         android:pathData="M54,20 A34,34 0 1,0 54,88 A34,34 0 1,0 54,20 Z" />
 
-    <!-- Main 5-point star in vibrant Spotify green -->
+    <!-- Main 5-point star in Violet #8B5CF6 -->
     <path
-        android:fillColor="#FF1ED760"
+        android:fillColor="#FF8B5CF6"
         android:pathData="M54,25 L61.1,44.3 L81.6,45.0 L65.4,57.7 L71.0,77.5 L54,66.0 L37.0,77.5 L42.6,57.7 L26.4,45.0 L46.9,44.3 Z" />
 
-    <!-- Dark cutout shadow behind music note -->
+    <!-- Deep midnight shadow behind music note -->
     <path
-        android:fillColor="#CC0A0A0A"
+        android:fillColor="#CC0F172A"
         android:pathData="M57,39 L57,59.5 C55.6,58.6 53.9,58.1 52.1,58.1 C47.6,58.1 44,61.5 44,65.7 C44,69.9 47.6,73.3 52.1,73.3 C56.6,73.3 60.2,69.9 60.2,65.7 L60.2,48.0 L71.0,45.2 L71.0,36.2 Z" />
 
-    <!-- Crisp white music note -->
+    <!-- Smoke white music note #F8FAFC -->
     <path
-        android:fillColor="#FFFFFFFF"
+        android:fillColor="#FFF8FAFC"
         android:pathData="M55.5,37.5 L55.5,58.0 C54.1,57.1 52.4,56.6 50.6,56.6 C46.1,56.6 42.5,60.0 42.5,64.2 C42.5,68.4 46.1,71.8 50.6,71.8 C55.1,71.8 58.7,68.4 58.7,64.2 L58.7,46.5 L69.5,43.7 L69.5,34.7 Z" />
 
-    <!-- Small bright sparkles -->
+    <!-- Warm Amber #F59E0B star sparkles -->
     <path
-        android:fillColor="#FF7BFFAA"
+        android:fillColor="#FFF59E0B"
         android:pathData="M75,29 L76.3,32.7 L80,34 L76.3,35.3 L75,39 L73.7,35.3 L70,34 L73.7,32.7 Z" />
     <path
-        android:fillColor="#FF7BFFAA"
+        android:fillColor="#FFFBBF24"
         android:pathData="M33,64 L33.9,66.6 L36.5,67.5 L33.9,68.4 L33,71 L32.1,68.4 L29.5,67.5 L32.1,66.6 Z" />
 
 </vector>

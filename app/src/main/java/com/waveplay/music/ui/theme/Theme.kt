@@ -5,35 +5,37 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val BrandBlue = Color(0xFF174374)
-val BrandBlueLight = Color(0xFF255F9E)
-val BrandAccent = Color(0xFF56B4FF)
-val DeepNavyBg = Color(0xFF0A1628)
-val NavySurface = Color(0xFF102542)
-val NavySurfaceVariant = Color(0xFF19355C)
+val SpotifyBlack = Color(0xFF0A0A0A)
+val SpotifySurface = Color(0xFF141414)
+val SpotifySurfaceElevated = Color(0xFF1E1E1E)
+val SpotifyChipBg = Color(0xFF262626)
+val SpotifyGreen = Color(0xFF1ED760)
+val SpotifyGreenDark = Color(0xFF159A43)
+val SpotifyAvatarBlue = Color(0xFF539BF5)
+val SpotifyTextMuted = Color(0xFFA7A7A7)
 
-private val WaveBlueColorScheme = darkColorScheme(
-    primary = BrandBlue,
-    onPrimary = Color.White,
-    primaryContainer = BrandBlueLight,
-    onPrimaryContainer = Color(0xFFE0F2FE),
-    secondary = BrandAccent,
-    onSecondary = Color(0xFF06203B),
-    secondaryContainer = Color(0xFF1E4976),
-    onSecondaryContainer = Color(0xFFE0F2FE),
-    background = DeepNavyBg,
-    onBackground = Color(0xFFF1F5F9),
-    surface = NavySurface,
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = NavySurfaceVariant,
-    onSurfaceVariant = Color(0xFFB3C7E0),
-    outline = Color(0xFF2C5282)
+private val StarDarkGreenColorScheme = darkColorScheme(
+    primary = SpotifyGreen,
+    onPrimary = Color.Black,
+    primaryContainer = SpotifyGreenDark,
+    onPrimaryContainer = Color.White,
+    secondary = SpotifyGreen,
+    onSecondary = Color.Black,
+    secondaryContainer = SpotifyChipBg,
+    onSecondaryContainer = Color.White,
+    background = SpotifyBlack,
+    onBackground = Color.White,
+    surface = SpotifySurface,
+    onSurface = Color.White,
+    surfaceVariant = SpotifySurfaceElevated,
+    onSurfaceVariant = SpotifyTextMuted,
+    outline = Color(0xFF333333)
 )
 
 @Composable
 fun WavePlayTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = WaveBlueColorScheme,
+        colorScheme = StarDarkGreenColorScheme,
         content = content
     )
 }

@@ -12,12 +12,14 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.waveplay.music.data.AudiusRepository
+import com.waveplay.music.data.CloudLinkHelper
 import com.waveplay.music.data.ItunesRepository
 import com.waveplay.music.data.LocalAudioRepository
 import com.waveplay.music.data.LyricsRepository
 import com.waveplay.music.data.OnlineTrackRepository
 import com.waveplay.music.data.PlaylistRepository
 import com.waveplay.music.data.SearchSuggestion
+import com.waveplay.music.data.UserPreferencesRepository
 import com.waveplay.music.model.LyricsResult
 import com.waveplay.music.model.Playlist
 import com.waveplay.music.model.Track
@@ -35,6 +37,8 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 data class PlayerUiState(
+    val userName: String = "",
+    val language: String = "vi",
     val localTracks: List<Track> = emptyList(),
     val onlineTracks: List<Track> = emptyList(),
     val audiusTracks: List<Track> = emptyList(),
@@ -43,6 +47,8 @@ data class PlayerUiState(
     val isLoadingSuggestions: Boolean = false,
     val isLoadingLocal: Boolean = false,
     val isLoadingAudius: Boolean = false,
+    val isImportingCloud: Boolean = false,
+    val onlyFullOnline: Boolean = false,
     val audiusQuery: String = "",
     val audiusError: String? = null,
     val isShowingTrending: Boolean = true,
@@ -68,6 +74,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val itunesRepo = ItunesRepository()
     private val lyricsRepo = LyricsRepository()
     private val playlistRepo = PlaylistRepository(application)
+    private val userPrefsRepo = UserPreferencesRepository(application)
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -114,11 +121,39 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
+        loadUserPrefs()
         loadSavedOnlineTracks()
         loadPlaylists()
         loadTrendingAudius()
         connectToService()
         startProgressUpdater()
+    }
+
+    private fun loadUserPrefs() {
+        _uiState.update {
+            it.copy(
+                userName = userPrefsRepo.getUserName(),
+                language = userPrefsRepo.getLanguage()
+            )
+        }
+    }
+
+    fun updateUserName(name: String) {
+        val trimmed = name.trim()
+        userPrefsRepo.saveUserName(trimmed)
+        val msg = if (_uiState.value.language == "en") {
+            "Profile name saved!"
+        } else {
+            "Đã lưu tên của bạn!"
+        }
+        _uiState.update { it.copy(userName = trimmed, infoMessage = msg) }
+    }
+
+    fun setLanguage(lang: String) {
+        val safe = if (lang == "en") "en" else "vi"
+        userPrefsRepo.saveLanguage(safe)
+        val msg = if (safe == "en") "Switched to English" else "Đã chuyển sang Tiếng Việt"
+        _uiState.update { it.copy(language = safe, infoMessage = msg) }
     }
 
     private fun connectToService() {
@@ -172,7 +207,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 album = mediaItem.mediaMetadata.albumTitle?.toString() ?: "",
                 uri = mediaItem.localConfiguration?.uri?.toString() ?: "",
                 artworkUri = mediaItem.mediaMetadata.artworkUri?.toString(),
-                isOnline = mediaId.startsWith("online_") || mediaId.startsWith("audius_") || mediaId.startsWith("itunes_")
+                isOnline = mediaId.startsWith("online_") || mediaId.startsWith("audius_") || mediaId.startsWith("itunes_") || mediaId.startsWith("drive_")
             )
 
         val duration = mediaController?.duration?.takeIf { it > 0L } ?: found.durationMs
@@ -344,23 +379,75 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val trimmedUrl = url.trim()
         if (trimmedUrl.isBlank()) return
 
+        val normalized = CloudLinkHelper.normalizeAudioUrl(trimmedUrl)
         val finalTitle = title.trim().ifBlank {
-            trimmedUrl.substringAfterLast('/').substringBefore('?').ifBlank { "Nhạc Online" }
+            if (normalized.isGoogleDrive) {
+                "Nhạc Google Drive"
+            } else {
+                trimmedUrl.substringAfterLast('/').substringBefore('?').ifBlank { "Nhạc Online" }
+            }
         }
-        val finalArtist = artist.trim().ifBlank { "Stream Online" }
+        val finalArtist = artist.trim().ifBlank {
+            if (normalized.isGoogleDrive) "Google Drive" else "Cloud Stream"
+        }
 
         val newTrack = Track(
-            id = "online_${UUID.randomUUID()}",
+            id = if (normalized.isGoogleDrive) "drive_${UUID.randomUUID()}" else "online_${UUID.randomUUID()}",
             title = finalTitle,
             artist = finalArtist,
-            album = "Online",
-            uri = trimmedUrl,
+            album = if (normalized.isGoogleDrive) "Google Drive" else "Cloud",
+            uri = normalized.directUrl,
             isOnline = true,
-            sourceLabel = "Link"
+            sourceLabel = normalized.sourceLabel
         )
         val updated = listOf(newTrack) + _uiState.value.onlineTracks
         onlineRepo.saveOnlineTracks(updated)
-        _uiState.update { it.copy(onlineTracks = updated, infoMessage = "Đã lưu \"$finalTitle\"") }
+        _uiState.update {
+            it.copy(
+                onlineTracks = updated,
+                infoMessage = if (normalized.isGoogleDrive) {
+                    "Đã thêm nhạc Google Drive: \"$finalTitle\""
+                } else {
+                    "Đã lưu \"$finalTitle\""
+                }
+            )
+        }
+    }
+
+    fun importDriveJsonList(url: String) {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isImportingCloud = true) }
+            val result = CloudLinkHelper.importJsonPlaylistFromUrl(trimmed)
+            result.fold(
+                onSuccess = { imported ->
+                    val existingUris = _uiState.value.onlineTracks.map { it.uri }.toSet()
+                    val fresh = imported.filterNot { it.uri in existingUris }
+                    val merged = fresh + _uiState.value.onlineTracks
+                    onlineRepo.saveOnlineTracks(merged)
+                    _uiState.update {
+                        it.copy(
+                            onlineTracks = merged,
+                            isImportingCloud = false,
+                            infoMessage = "Đã nhập ${fresh.size} bài nhạc từ Google Drive!"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isImportingCloud = false,
+                            errorMessage = err.localizedMessage ?: "Không đọc được file danh sách JSON"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun toggleOnlyFullOnline() {
+        _uiState.update { it.copy(onlyFullOnline = !it.onlyFullOnline) }
     }
 
     fun removeOnlineTrack(trackId: String) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,16 +38,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Pause
@@ -77,6 +82,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -85,14 +93,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,25 +122,41 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import com.waveplay.music.data.CloudLinkHelper
 import com.waveplay.music.data.SearchSuggestion
 import com.waveplay.music.model.Playlist
 import com.waveplay.music.model.Track
-import com.waveplay.music.ui.theme.BrandAccent
-import com.waveplay.music.ui.theme.BrandBlue
-import com.waveplay.music.ui.theme.BrandBlueLight
-import com.waveplay.music.ui.theme.DeepNavyBg
+import com.waveplay.music.ui.theme.SpotifyAvatarBlue
+import com.waveplay.music.ui.theme.SpotifyBlack
+import com.waveplay.music.ui.theme.SpotifyChipBg
+import com.waveplay.music.ui.theme.SpotifyGreen
+import com.waveplay.music.ui.theme.SpotifyGreenDark
+import com.waveplay.music.ui.theme.SpotifySurface
+import com.waveplay.music.ui.theme.SpotifySurfaceElevated
+import com.waveplay.music.ui.theme.SpotifyTextMuted
 import com.waveplay.music.viewmodel.MusicViewModel
 import com.waveplay.music.viewmodel.PlayerUiState
 import java.util.Locale
 
-private val QUICK_ONLINE_TOPICS = listOf(
+private val QUICK_ONLINE_TOPICS_VI = listOf(
     "Thịnh hành" to "",
     "Nhạc Việt" to "nhạc việt",
-    "Ballad Việt" to "ballad việt",
+    "Ballad" to "ballad việt",
     "Rap Việt" to "rap việt",
     "US-UK" to "us uk pop",
     "K-Pop" to "kpop",
-    "Lofi Chill" to "lofi chill",
+    "Lofi" to "lofi chill",
+    "EDM" to "edm"
+)
+
+private val QUICK_ONLINE_TOPICS_EN = listOf(
+    "Trending" to "",
+    "V-Pop" to "nhạc việt",
+    "Ballad" to "ballad việt",
+    "Rap" to "rap",
+    "US-UK" to "us uk pop",
+    "K-Pop" to "kpop",
+    "Lofi" to "lofi chill",
     "EDM" to "edm"
 )
 
@@ -146,6 +164,7 @@ private val QUICK_ONLINE_TOPICS = listOf(
 @Composable
 fun WavePlayApp(viewModel: MusicViewModel) {
     val state by viewModel.uiState.collectAsState()
+    val s = remember(state.language) { stringsFor(state.language) }
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
@@ -153,10 +172,12 @@ fun WavePlayApp(viewModel: MusicViewModel) {
     var selectedPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var showAddOnlineDialog by remember { mutableStateOf(false) }
+    var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var playlistToRename by remember { mutableStateOf<Playlist?>(null) }
     var trackToAddToPlaylist by remember { mutableStateOf<Track?>(null) }
     var showFullPlayer by remember { mutableStateOf(false) }
+    var welcomeDismissed by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -221,89 +242,104 @@ fun WavePlayApp(viewModel: MusicViewModel) {
         state.playlists.firstOrNull { it.id == selectedPlaylistId }
     }
 
+    val userInitial = remember(state.userName) {
+        state.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "S"
+    }
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = SpotifyBlack,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.GraphicEq,
-                            contentDescription = null,
-                            tint = BrandAccent
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Starmusic",
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                },
-                actions = {
-                    if (selectedTab == 0 && hasAudioPermission) {
-                        IconButton(onClick = { viewModel.refreshLocalTracks() }) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Quét lại nhạc",
-                                tint = Color.White
-                            )
-                        }
-                    } else if (selectedTab == 1) {
-                        IconButton(onClick = { showAddOnlineDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Link,
-                                contentDescription = "Thêm link MP3 thủ công",
-                                tint = Color.White
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (state.audiusQuery.isBlank()) {
-                                    viewModel.loadTrendingAudius()
-                                } else {
-                                    viewModel.searchAudius()
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Tải lại kho nhạc",
-                                tint = Color.White
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = BrandBlue,
-                    titleContentColor = Color.White,
-                    actionIconContentColor = Color.White
-                )
+            SpotifyStyleTopHeader(
+                userInitial = userInitial,
+                selectedTab = selectedTab,
+                language = state.language,
+                s = s,
+                onAvatarClick = { selectedTab = 4 },
+                onQuickTabSelect = { selectedTab = it },
+                onToggleLanguage = {
+                    viewModel.setLanguage(if (state.language == "vi") "en" else "vi")
+                }
             )
         },
         floatingActionButton = {
-            if (selectedTab == 2 && openPlaylist == null) {
+            if (selectedTab == 3 && openPlaylist == null) {
                 ExtendedFloatingActionButton(
                     onClick = { showCreatePlaylistDialog = true },
-                    containerColor = BrandBlue,
-                    contentColor = Color.White,
+                    containerColor = SpotifyGreen,
+                    contentColor = Color.Black,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Tạo playlist") }
+                    text = { Text(s.createPlaylist, fontWeight = FontWeight.Bold) }
                 )
             }
         },
         bottomBar = {
-            state.currentTrack?.let { current ->
-                MiniPlayerBar(
-                    track = current,
-                    state = state,
-                    onOpenFullPlayer = { showFullPlayer = true },
-                    onTogglePlayPause = { viewModel.togglePlayPause() },
-                    onSkipPrevious = { viewModel.skipPrevious() },
-                    onSkipNext = { viewModel.skipNext() },
-                    onCycleRepeat = { viewModel.cycleRepeatMode() }
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SpotifyBlack)
+                    .navigationBarsPadding()
+            ) {
+                state.currentTrack?.let { current ->
+                    FloatingMiniPlayerBar(
+                        track = current,
+                        state = state,
+                        onOpenFullPlayer = { showFullPlayer = true },
+                        onTogglePlayPause = { viewModel.togglePlayPause() },
+                        onSkipPrevious = { viewModel.skipPrevious() },
+                        onSkipNext = { viewModel.skipNext() },
+                        onCycleRepeat = { viewModel.cycleRepeatMode() }
+                    )
+                }
+
+                NavigationBar(
+                    containerColor = SpotifyBlack,
+                    tonalElevation = 0.dp
+                ) {
+                    val navItemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = SpotifyGreen,
+                        selectedTextColor = SpotifyGreen,
+                        unselectedIconColor = SpotifyTextMuted,
+                        unselectedTextColor = SpotifyTextMuted,
+                        indicatorColor = Color.Transparent
+                    )
+
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = { Icon(Icons.Default.Home, contentDescription = s.navLocal) },
+                        label = { Text(s.navLocal, maxLines = 1, fontSize = 11.sp) },
+                        colors = navItemColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = { Icon(Icons.Default.Search, contentDescription = s.navExplore) },
+                        label = { Text(s.navExplore, maxLines = 1, fontSize = 11.sp) },
+                        colors = navItemColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = { Icon(Icons.Default.CloudDone, contentDescription = s.navDrive) },
+                        label = { Text(s.navDrive, maxLines = 1, fontSize = 11.sp) },
+                        colors = navItemColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        icon = { Icon(Icons.Default.LibraryMusic, contentDescription = s.navPlaylist) },
+                        label = { Text(s.navPlaylist, maxLines = 1, fontSize = 11.sp) },
+                        colors = navItemColors
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 4,
+                        onClick = { selectedTab = 4 },
+                        icon = { Icon(Icons.Default.Person, contentDescription = s.navProfile) },
+                        label = { Text(s.navProfile, maxLines = 1, fontSize = 11.sp) },
+                        colors = navItemColors
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -312,65 +348,38 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = BrandBlue,
-                contentColor = Color.White,
-                indicator = { tabPositions ->
-                    TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        height = 3.dp,
-                        color = BrandAccent
-                    )
-                }
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    selectedContentColor = Color.White,
-                    unselectedContentColor = Color.White.copy(alpha = 0.65f),
-                    text = { Text("Trong máy", maxLines = 1) },
-                    icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    selectedContentColor = Color.White,
-                    unselectedContentColor = Color.White.copy(alpha = 0.65f),
-                    text = { Text("Khám phá", maxLines = 1) },
-                    icon = { Icon(Icons.Default.CloudQueue, contentDescription = null) }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    selectedContentColor = Color.White,
-                    unselectedContentColor = Color.White.copy(alpha = 0.65f),
-                    text = { Text("Playlist (${state.playlists.size})", maxLines = 1) },
-                    icon = { Icon(Icons.Default.QueueMusic, contentDescription = null) }
-                )
-            }
-
             when (selectedTab) {
                 0 -> {
-                    // ===== TAB 0: OFFLINE MUSIC =====
-                    OutlinedTextField(
-                        value = state.searchQuery,
-                        onValueChange = { viewModel.updateSearchQuery(it) },
+                    // ===== TAB 0: LOCAL DEVICE MUSIC =====
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        placeholder = { Text("Lọc bài hát trong máy (${state.localTracks.size})...") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (state.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Xóa")
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = state.searchQuery,
+                            onValueChange = { viewModel.updateSearchQuery(it) },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("${s.searchLocalHint} (${state.localTracks.size})") },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SpotifyGreen) },
+                            trailingIcon = {
+                                if (state.searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                        Icon(Icons.Default.Close, contentDescription = s.close)
+                                    }
                                 }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                        if (hasAudioPermission) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            IconButton(onClick = { viewModel.refreshLocalTracks() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = s.retry, tint = SpotifyGreen)
                             }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp)
-                    )
+                        }
+                    }
 
                     val query = state.searchQuery.trim().lowercase(Locale.getDefault())
                     val filteredLocal = remember(state.localTracks, query) {
@@ -386,6 +395,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
 
                     if (!hasAudioPermission) {
                         PermissionRequestCard(
+                            s = s,
                             onGrantClick = {
                                 val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
@@ -397,17 +407,18 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         )
                     } else if (state.isLoadingLocal) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = BrandAccent)
+                            CircularProgressIndicator(color = SpotifyGreen)
                         }
                     } else if (filteredLocal.isEmpty()) {
                         EmptyLibraryMessage(
+                            s = s,
                             isOnlineTab = false,
                             hasSearch = query.isNotEmpty()
                         )
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
                         ) {
                             itemsIndexed(
                                 items = filteredLocal,
@@ -427,15 +438,15 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 }
 
                 1 -> {
-                    // ===== TAB 1: ONLINE MUSIC (VN + INTERNATIONAL + LIVE SUGGESTIONS) =====
+                    // ===== TAB 1: EXPLORE / ONLINE SEARCH =====
                     OutlinedTextField(
                         value = state.audiusQuery,
                         onValueChange = { viewModel.updateAudiusQuery(it) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        placeholder = { Text("Tìm bài hát, ca sĩ Việt & Quốc tế...") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        placeholder = { Text(s.searchOnlineHint) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SpotifyGreen) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (state.audiusQuery.isNotEmpty()) {
@@ -445,7 +456,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                             viewModel.loadTrendingAudius()
                                         }
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Xóa")
+                                        Icon(Icons.Default.Close, contentDescription = s.close)
                                     }
                                 }
                                 TextButton(
@@ -454,7 +465,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                         viewModel.searchAudius()
                                     }
                                 ) {
-                                    Text("Tìm", fontWeight = FontWeight.Bold, color = BrandAccent)
+                                    Text(s.searchBtn, fontWeight = FontWeight.Bold, color = SpotifyGreen)
                                 }
                             }
                         },
@@ -466,12 +477,12 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                 viewModel.searchAudius()
                             }
                         ),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(24.dp)
                     )
 
-                    // Live autocomplete suggestions dropdown (like Spotify / ZingMP3)
                     if (state.searchSuggestions.isNotEmpty()) {
                         SearchSuggestionsCard(
+                            s = s,
                             suggestions = state.searchSuggestions,
                             onSelect = { suggestion ->
                                 focusManager.clearFocus()
@@ -481,12 +492,29 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         )
                     }
 
+                    val topics = if (state.language == "en") QUICK_ONLINE_TOPICS_EN else QUICK_ONLINE_TOPICS_VI
+
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(bottom = 8.dp)
                     ) {
-                        items(QUICK_ONLINE_TOPICS) { (label, keyword) ->
+                        item {
+                            FilterChip(
+                                selected = state.onlyFullOnline,
+                                onClick = { viewModel.toggleOnlyFullOnline() },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = SpotifyGreen,
+                                    selectedLabelColor = Color.Black,
+                                    containerColor = SpotifyChipBg,
+                                    labelColor = Color.White
+                                ),
+                                border = null,
+                                shape = RoundedCornerShape(20.dp),
+                                label = { Text(s.onlyFullChip, fontWeight = FontWeight.SemiBold) }
+                            )
+                        }
+                        items(topics) { (label, keyword) ->
                             val selected = if (keyword.isEmpty()) {
                                 state.isShowingTrending
                             } else {
@@ -503,9 +531,13 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                     }
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BrandBlue,
-                                    selectedLabelColor = Color.White
+                                    selectedContainerColor = SpotifyGreen,
+                                    selectedLabelColor = Color.Black,
+                                    containerColor = SpotifyChipBg,
+                                    labelColor = Color.White
                                 ),
+                                border = null,
+                                shape = RoundedCornerShape(20.dp),
                                 label = { Text(label) }
                             )
                         }
@@ -515,12 +547,12 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         state.isLoadingAudius -> {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = BrandAccent)
+                                    CircularProgressIndicator(color = SpotifyGreen)
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
-                                        text = "Đang tìm kiếm nhạc Việt & Quốc tế...",
+                                        text = s.loadingOnline,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = SpotifyTextMuted
                                     )
                                 }
                             }
@@ -535,9 +567,9 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = state.audiusError ?: "Lỗi kết nối mạng",
+                                        text = state.audiusError ?: "",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = SpotifyTextMuted,
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
@@ -549,74 +581,61 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                                 viewModel.searchAudius()
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                                        shape = RoundedCornerShape(24.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SpotifyGreen,
+                                            contentColor = Color.Black
+                                        )
                                     ) {
-                                        Text("Thử lại", color = Color.White)
+                                        Text(s.retry, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         }
 
-                        state.audiusTracks.isEmpty() -> {
-                            EmptyLibraryMessage(
-                                isOnlineTab = true,
-                                hasSearch = !state.isShowingTrending
-                            )
-                        }
-
                         else -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
-                            ) {
-                                item {
-                                    Text(
-                                        text = if (state.isShowingTrending) {
-                                            "Gợi ý thịnh hành (Việt Nam & Quốc tế)"
-                                        } else {
-                                            "Kết quả cho \"${state.audiusQuery}\" (${state.audiusTracks.size})"
-                                        },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = BrandAccent,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                                    )
+                            val displayedOnline = remember(state.audiusTracks, state.onlyFullOnline) {
+                                if (state.onlyFullOnline) {
+                                    state.audiusTracks.filter { it.sourceLabel.equals("Full", ignoreCase = true) }
+                                } else {
+                                    state.audiusTracks
                                 }
-
-                                itemsIndexed(
-                                    items = state.audiusTracks,
-                                    key = { _, track -> track.id }
-                                ) { index, track ->
-                                    TrackRow(
-                                        track = track,
-                                        isCurrent = state.currentTrack?.id == track.id,
-                                        isPlaying = state.currentTrack?.id == track.id && state.isPlaying,
-                                        onClick = { viewModel.playFromList(state.audiusTracks, index) },
-                                        onAddToPlaylist = { trackToAddToPlaylist = track },
-                                        onDelete = null
-                                    )
-                                }
-
-                                if (state.onlineTracks.isNotEmpty() && state.isShowingTrending) {
+                            }
+                            if (displayedOnline.isEmpty()) {
+                                EmptyLibraryMessage(
+                                    s = s,
+                                    isOnlineTab = true,
+                                    hasSearch = true
+                                )
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
+                                ) {
                                     item {
-                                        Spacer(modifier = Modifier.height(16.dp))
                                         Text(
-                                            text = "Link nhạc cá nhân đã lưu (${state.onlineTracks.size})",
+                                            text = if (state.isShowingTrending) {
+                                                "${s.trendingHeader} (${displayedOnline.size})"
+                                            } else {
+                                                "${s.resultsFor} \"${state.audiusQuery}\" (${displayedOnline.size})"
+                                            },
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = SpotifyGreen,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                                         )
                                     }
+
                                     itemsIndexed(
-                                        items = state.onlineTracks,
+                                        items = displayedOnline,
                                         key = { _, track -> track.id }
                                     ) { index, track ->
                                         TrackRow(
                                             track = track,
                                             isCurrent = state.currentTrack?.id == track.id,
                                             isPlaying = state.currentTrack?.id == track.id && state.isPlaying,
-                                            onClick = { viewModel.playFromList(state.onlineTracks, index) },
+                                            onClick = { viewModel.playFromList(displayedOnline, index) },
                                             onAddToPlaylist = { trackToAddToPlaylist = track },
-                                            onDelete = { viewModel.removeOnlineTrack(track.id) }
+                                            onDelete = null
                                         )
                                     }
                                 }
@@ -626,9 +645,26 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 }
 
                 2 -> {
-                    // ===== TAB 2: PLAYLISTS =====
+                    // ===== TAB 2: GOOGLE DRIVE FULL STREAM =====
+                    GoogleDriveMusicSection(
+                        s = s,
+                        tracks = state.onlineTracks,
+                        isImporting = state.isImportingCloud,
+                        currentTrackId = state.currentTrack?.id,
+                        isPlaying = state.isPlaying,
+                        onAddDriveTrack = { showAddOnlineDialog = true },
+                        onImportJson = { showImportJsonDialog = true },
+                        onPlayTrack = { index -> viewModel.playFromList(state.onlineTracks, index) },
+                        onAddToPlaylist = { track -> trackToAddToPlaylist = track },
+                        onDeleteTrack = { trackId -> viewModel.removeOnlineTrack(trackId) }
+                    )
+                }
+
+                3 -> {
+                    // ===== TAB 3: PLAYLISTS =====
                     if (openPlaylist != null) {
                         PlaylistDetailSection(
+                            s = s,
                             playlist = openPlaylist,
                             currentTrackId = state.currentTrack?.id,
                             isPlaying = state.isPlaying,
@@ -653,6 +689,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         )
                     } else {
                         PlaylistListSection(
+                            s = s,
                             playlists = state.playlists,
                             onOpenPlaylist = { selectedPlaylistId = it.id },
                             onPlayPlaylist = { pl ->
@@ -665,12 +702,39 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         )
                     }
                 }
+
+                4 -> {
+                    // ===== TAB 4: USER PROFILE & LANGUAGE =====
+                    ProfileSettingsSection(
+                        s = s,
+                        userName = state.userName,
+                        language = state.language,
+                        localCount = state.localTracks.size,
+                        driveCount = state.onlineTracks.size,
+                        playlistCount = state.playlists.size,
+                        onSaveName = { viewModel.updateUserName(it) },
+                        onSelectLanguage = { viewModel.setLanguage(it) }
+                    )
+                }
             }
         }
     }
 
+    // First-open welcome name prompt
+    if (state.userName.isBlank() && !welcomeDismissed) {
+        WelcomeNameDialog(
+            s = s,
+            onDismiss = { welcomeDismissed = true },
+            onSave = { name ->
+                viewModel.updateUserName(name)
+                welcomeDismissed = true
+            }
+        )
+    }
+
     if (showAddOnlineDialog) {
         AddOnlineTrackDialog(
+            s = s,
             onDismiss = { showAddOnlineDialog = false },
             onAdd = { title, artist, url ->
                 viewModel.addOnlineTrack(title, artist, url)
@@ -679,10 +743,22 @@ fun WavePlayApp(viewModel: MusicViewModel) {
         )
     }
 
+    if (showImportJsonDialog) {
+        ImportDriveJsonDialog(
+            s = s,
+            onDismiss = { showImportJsonDialog = false },
+            onImport = { url ->
+                viewModel.importDriveJsonList(url)
+                showImportJsonDialog = false
+            }
+        )
+    }
+
     if (showCreatePlaylistDialog) {
         PlaylistNameDialog(
-            title = "Tạo Playlist mới",
-            confirmText = "Tạo",
+            s = s,
+            title = s.createPlaylistTitle,
+            confirmText = s.create,
             initialName = "",
             onDismiss = { showCreatePlaylistDialog = false },
             onConfirm = { name ->
@@ -694,8 +770,9 @@ fun WavePlayApp(viewModel: MusicViewModel) {
 
     playlistToRename?.let { pl ->
         PlaylistNameDialog(
-            title = "Đổi tên Playlist",
-            confirmText = "Lưu",
+            s = s,
+            title = s.renamePlaylistTitle,
+            confirmText = s.save,
             initialName = pl.name,
             onDismiss = { playlistToRename = null },
             onConfirm = { newName ->
@@ -707,6 +784,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
 
     trackToAddToPlaylist?.let { track ->
         AddToPlaylistDialog(
+            s = s,
             track = track,
             playlists = state.playlists,
             onDismiss = { trackToAddToPlaylist = null },
@@ -729,10 +807,11 @@ fun WavePlayApp(viewModel: MusicViewModel) {
         ModalBottomSheet(
             onDismissRequest = { showFullPlayer = false },
             sheetState = sheetState,
-            containerColor = DeepNavyBg,
+            containerColor = SpotifyBlack,
             dragHandle = null
         ) {
             FullPlayerContent(
+                s = s,
                 state = state,
                 isFavorite = state.currentTrack?.let { viewModel.isTrackFavorite(it.id) } == true,
                 onCollapse = { showFullPlayer = false },
@@ -751,13 +830,388 @@ fun WavePlayApp(viewModel: MusicViewModel) {
 }
 
 @Composable
+private fun SpotifyStyleTopHeader(
+    userInitial: String,
+    selectedTab: Int,
+    language: String,
+    s: AppStrings,
+    onAvatarClick: () -> Unit,
+    onQuickTabSelect: (Int) -> Unit,
+    onToggleLanguage: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SpotifyBlack)
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // User Avatar Circle (like Spotify's top-left 'N' circle)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(SpotifyAvatarBlue)
+                .clickable(onClick = onAvatarClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = userInitial,
+                color = Color.Black,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            item {
+                HeaderPill(
+                    label = s.allChip,
+                    selected = selectedTab == 0,
+                    onClick = { onQuickTabSelect(0) }
+                )
+            }
+            item {
+                HeaderPill(
+                    label = s.navExplore,
+                    selected = selectedTab == 1,
+                    onClick = { onQuickTabSelect(1) }
+                )
+            }
+            item {
+                HeaderPill(
+                    label = s.navDrive,
+                    selected = selectedTab == 2,
+                    onClick = { onQuickTabSelect(2) }
+                )
+            }
+            item {
+                HeaderPill(
+                    label = s.navPlaylist,
+                    selected = selectedTab == 3,
+                    onClick = { onQuickTabSelect(3) }
+                )
+            }
+            item {
+                Surface(
+                    color = SpotifyChipBg,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.clickable(onClick = onToggleLanguage)
+                ) {
+                    Text(
+                        text = if (language == "vi") "VN / EN" else "EN / VN",
+                        color = SpotifyGreen,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (selected) SpotifyGreen else SpotifyChipBg,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.Black else Color.White,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+        )
+    }
+}
+
+@Composable
+private fun ProfileSettingsSection(
+    s: AppStrings,
+    userName: String,
+    language: String,
+    localCount: Int,
+    driveCount: Int,
+    playlistCount: Int,
+    onSaveName: (String) -> Unit,
+    onSelectLanguage: (String) -> Unit
+) {
+    var nameInput by remember(userName) { mutableStateOf(userName) }
+    val displayName = userName.ifBlank { s.guestName }
+    val initial = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "S"
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Profile Header Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(SpotifyAvatarBlue),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = initial,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.Black
+                    )
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column {
+                    Text(
+                        text = "${s.greeting},",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SpotifyTextMuted
+                    )
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Starmusic v2.0",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SpotifyGreen
+                    )
+                }
+            }
+        }
+
+        // Display Name Input Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Person, contentDescription = null, tint = SpotifyGreen)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = s.yourNameLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    placeholder = { Text(s.yourNameHint) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = { onSaveName(nameInput) },
+                    enabled = nameInput.trim().isNotEmpty(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SpotifyGreen,
+                        contentColor = Color.Black
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(s.saveName, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Language Switcher Card (Tiếng Việt / English)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Language, contentDescription = null, tint = SpotifyGreen)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = s.languageTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LanguageOptionButton(
+                        label = "Tiếng Việt",
+                        selected = language == "vi",
+                        onClick = { onSelectLanguage("vi") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    LanguageOptionButton(
+                        label = "English",
+                        selected = language == "en",
+                        onClick = { onSelectLanguage("en") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // Library Stats
+        Text(
+            text = s.libraryStatsTitle,
+            style = MaterialTheme.typography.titleSmall,
+            color = SpotifyTextMuted,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatCard(title = s.statLocal, count = localCount, modifier = Modifier.weight(1f))
+            StatCard(title = s.statDrive, count = driveCount, modifier = Modifier.weight(1f))
+            StatCard(title = s.statPlaylists, count = playlistCount, modifier = Modifier.weight(1f))
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun LanguageOptionButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (selected) SpotifyGreen else SpotifyChipBg,
+        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = if (selected) Color.Black else Color.White,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, count: Int, modifier: Modifier = Modifier) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "$count",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = SpotifyGreen
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = SpotifyTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun WelcomeNameDialog(
+    s: AppStrings,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SpotifySurfaceElevated,
+        title = { Text(s.welcomeTitle, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(s.welcomeDesc, style = MaterialTheme.typography.bodySmall, color = SpotifyTextMuted)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(s.yourNameLabel) },
+                    placeholder = { Text(s.yourNameHint) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name) },
+                enabled = name.trim().isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
+            ) {
+                Text(s.getStarted, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(s.close, color = SpotifyTextMuted)
+            }
+        }
+    )
+}
+
+@Composable
 private fun SearchSuggestionsCard(
+    s: AppStrings,
     suggestions: List<SearchSuggestion>,
     onSelect: (SearchSuggestion) -> Unit,
     onDismiss: () -> Unit
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = SpotifySurfaceElevated),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -773,18 +1227,18 @@ private fun SearchSuggestionsCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Gợi ý bài hát & ca sĩ",
+                    text = s.suggestionsTitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = BrandAccent
+                    color = SpotifyGreen
                 )
                 Text(
-                    text = "Đóng",
+                    text = s.close,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SpotifyTextMuted,
                     modifier = Modifier.clickable(onClick = onDismiss)
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
             suggestions.forEach { item ->
                 Row(
                     modifier = Modifier
@@ -796,7 +1250,7 @@ private fun SearchSuggestionsCard(
                     Icon(
                         imageVector = if (item.isArtist) Icons.Default.Person else Icons.Default.Search,
                         contentDescription = null,
-                        tint = if (item.isArtist) BrandAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (item.isArtist) SpotifyGreen else SpotifyTextMuted,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -812,7 +1266,7 @@ private fun SearchSuggestionsCard(
                             Text(
                                 text = item.subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = SpotifyTextMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -821,7 +1275,7 @@ private fun SearchSuggestionsCard(
                     Icon(
                         imageVector = Icons.Default.NorthWest,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        tint = SpotifyTextMuted.copy(alpha = 0.6f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -831,7 +1285,131 @@ private fun SearchSuggestionsCard(
 }
 
 @Composable
+private fun GoogleDriveMusicSection(
+    s: AppStrings,
+    tracks: List<Track>,
+    isImporting: Boolean,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onAddDriveTrack: () -> Unit,
+    onImportJson: () -> Unit,
+    onPlayTrack: (Int) -> Unit,
+    onAddToPlaylist: (Track) -> Unit,
+    onDeleteTrack: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.CloudDone,
+                        contentDescription = null,
+                        tint = SpotifyGreen
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = s.driveCardTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = s.driveCardDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SpotifyTextMuted
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onAddDriveTrack,
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SpotifyGreen,
+                            contentColor = Color.Black
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(s.addDriveLink, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onImportJson,
+                        enabled = !isImporting,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (isImporting) {
+                            CircularProgressIndicator(
+                                color = SpotifyGreen,
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Default.CloudUpload, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(s.importJson, color = SpotifyGreen, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        if (tracks.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = s.emptyDrive,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SpotifyTextMuted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                item {
+                    Text(
+                        text = "${s.yourCloudMusic} (${tracks.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SpotifyGreen,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
+                itemsIndexed(
+                    items = tracks,
+                    key = { _, track -> track.id }
+                ) { index, track ->
+                    TrackRow(
+                        track = track,
+                        isCurrent = currentTrackId == track.id,
+                        isPlaying = currentTrackId == track.id && isPlaying,
+                        onClick = { onPlayTrack(index) },
+                        onAddToPlaylist = { onAddToPlaylist(track) },
+                        onDelete = { onDeleteTrack(track.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlaylistListSection(
+    s: AppStrings,
     playlists: List<Playlist>,
     onOpenPlaylist: (Playlist) -> Unit,
     onPlayPlaylist: (Playlist) -> Unit,
@@ -849,14 +1427,14 @@ private fun PlaylistListSection(
                 Icon(
                     imageVector = Icons.Default.QueueMusic,
                     contentDescription = null,
-                    tint = BrandAccent,
+                    tint = SpotifyGreen,
                     modifier = Modifier.size(56.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Chưa có playlist nào.\nBấm \"+ Tạo playlist\" ở góc dưới để bắt đầu!",
+                    text = s.emptyPlaylists,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SpotifyTextMuted,
                     textAlign = TextAlign.Center
                 )
             }
@@ -866,15 +1444,13 @@ private fun PlaylistListSection(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(playlists, key = { it.id }) { playlist ->
             Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenPlaylist(playlist) }
@@ -888,14 +1464,14 @@ private fun PlaylistListSection(
                     Box(
                         modifier = Modifier
                             .size(54.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Brush.linearGradient(listOf(BrandBlue, BrandBlueLight))),
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Brush.linearGradient(listOf(SpotifyGreenDark, Color(0xFF0E2918)))),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.QueueMusic,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = SpotifyGreen,
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -911,9 +1487,9 @@ private fun PlaylistListSection(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${playlist.tracks.size} bài hát",
+                            text = "${playlist.tracks.size} ${s.songsCount}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = SpotifyTextMuted
                         )
                     }
 
@@ -921,8 +1497,8 @@ private fun PlaylistListSection(
                         IconButton(onClick = { onPlayPlaylist(playlist) }) {
                             Icon(
                                 imageVector = Icons.Default.PlayArrow,
-                                contentDescription = "Phát playlist",
-                                tint = BrandAccent
+                                contentDescription = s.playAll,
+                                tint = SpotifyGreen
                             )
                         }
                     }
@@ -930,16 +1506,16 @@ private fun PlaylistListSection(
                     IconButton(onClick = { onRenamePlaylist(playlist) }) {
                         Icon(
                             imageVector = Icons.Default.Edit,
-                            contentDescription = "Đổi tên",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            contentDescription = s.renamePlaylistTitle,
+                            tint = SpotifyTextMuted
                         )
                     }
 
                     IconButton(onClick = { onDeletePlaylist(playlist) }) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "Xóa playlist",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            contentDescription = null,
+                            tint = SpotifyTextMuted
                         )
                     }
                 }
@@ -950,6 +1526,7 @@ private fun PlaylistListSection(
 
 @Composable
 private fun PlaylistDetailSection(
+    s: AppStrings,
     playlist: Playlist,
     currentTrackId: String?,
     isPlaying: Boolean,
@@ -963,12 +1540,12 @@ private fun PlaylistDetailSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
+                .background(SpotifySurface)
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Quay lại")
+                Icon(Icons.Default.ArrowBack, contentDescription = null)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -979,9 +1556,9 @@ private fun PlaylistDetailSection(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${playlist.tracks.size} bài hát",
+                    text = "${playlist.tracks.size} ${s.songsCount}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = SpotifyTextMuted
                 )
             }
         }
@@ -995,20 +1572,22 @@ private fun PlaylistDetailSection(
             ) {
                 Button(
                     onClick = onPlayAll,
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Phát tất cả", color = Color.White)
+                    Text(s.playAll, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = onShufflePlay,
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.Shuffle, contentDescription = null, tint = BrandAccent)
+                    Icon(Icons.Default.Shuffle, contentDescription = null, tint = SpotifyGreen)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Trộn bài", color = BrandAccent)
+                    Text(s.shuffle, color = SpotifyGreen)
                 }
             }
         }
@@ -1021,16 +1600,16 @@ private fun PlaylistDetailSection(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Playlist này chưa có bài hát nào.\nHãy bấm biểu tượng thêm playlist ở cạnh bài hát trong tab Trong máy hoặc Khám phá để thêm vào!",
+                    text = s.emptyPlaylistDetail,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SpotifyTextMuted,
                     textAlign = TextAlign.Center
                 )
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 96.dp)
+                contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 itemsIndexed(
                     items = playlist.tracks,
@@ -1060,7 +1639,7 @@ private fun TrackRow(
     onDelete: (() -> Unit)?
 ) {
     val bgColor = if (isCurrent) {
-        BrandBlue.copy(alpha = 0.42f)
+        SpotifyGreen.copy(alpha = 0.12f)
     } else {
         Color.Transparent
     }
@@ -1086,23 +1665,25 @@ private fun TrackRow(
                 text = track.title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                color = if (isCurrent) BrandAccent else MaterialTheme.colorScheme.onSurface,
+                color = if (isCurrent) SpotifyGreen else Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (track.sourceLabel.isNotBlank()) {
-                    val isFull = track.sourceLabel.equals("Full", ignoreCase = true)
+                    val isFull = track.sourceLabel.equals("Full", ignoreCase = true) ||
+                        track.sourceLabel.equals("Drive", ignoreCase = true)
                     Surface(
-                        color = if (isFull) BrandBlue else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (isFull) SpotifyGreen.copy(alpha = 0.2f) else SpotifyChipBg,
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Text(
                             text = track.sourceLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
-                            color = if (isFull) BrandAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isFull) SpotifyGreen else SpotifyTextMuted,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
@@ -1111,7 +1692,7 @@ private fun TrackRow(
                 Text(
                     text = track.artist,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SpotifyTextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1121,15 +1702,15 @@ private fun TrackRow(
         if (isCurrent && isPlaying) {
             Icon(
                 imageVector = Icons.Default.GraphicEq,
-                contentDescription = "Đang phát",
-                tint = BrandAccent,
+                contentDescription = null,
+                tint = SpotifyGreen,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         } else if (track.durationMs > 0L) {
             Text(
                 text = formatDuration(track.durationMs),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = SpotifyTextMuted,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
@@ -1138,8 +1719,8 @@ private fun TrackRow(
             IconButton(onClick = onAddToPlaylist) {
                 Icon(
                     imageVector = Icons.Default.PlaylistAdd,
-                    contentDescription = "Thêm vào playlist",
-                    tint = BrandAccent
+                    contentDescription = null,
+                    tint = SpotifyGreen
                 )
             }
         }
@@ -1148,8 +1729,8 @@ private fun TrackRow(
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
-                    contentDescription = "Xóa bài",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    contentDescription = null,
+                    tint = SpotifyTextMuted
                 )
             }
         }
@@ -1163,21 +1744,21 @@ private fun TrackArtwork(
     modifier: Modifier = Modifier
 ) {
     val gradient = if (isOnline) {
-        Brush.linearGradient(listOf(BrandBlue, Color(0xFF2B6CB0)))
+        Brush.linearGradient(listOf(Color(0xFF1A3A28), Color(0xFF111111)))
     } else {
-        Brush.linearGradient(listOf(BrandBlue, Color(0xFF0F2B4C)))
+        Brush.linearGradient(listOf(Color(0xFF262626), Color(0xFF141414)))
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(gradient),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = if (isOnline) Icons.Default.CloudQueue else Icons.Default.MusicNote,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.85f),
+            tint = SpotifyGreen.copy(alpha = 0.85f),
             modifier = Modifier.size(26.dp)
         )
         if (!artworkUri.isNullOrBlank()) {
@@ -1192,7 +1773,7 @@ private fun TrackArtwork(
 }
 
 @Composable
-private fun MiniPlayerBar(
+private fun FloatingMiniPlayerBar(
     track: Track,
     state: PlayerUiState,
     onOpenFullPlayer: () -> Unit,
@@ -1202,45 +1783,32 @@ private fun MiniPlayerBar(
     onCycleRepeat: () -> Unit
 ) {
     Surface(
-        color = BrandBlue,
-        tonalElevation = 8.dp,
+        color = Color(0xFF1A2820),
+        shape = RoundedCornerShape(12.dp),
+        tonalElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
             .clickable(onClick = onOpenFullPlayer)
     ) {
         Column {
-            val progress = if (state.durationMs > 0L) {
-                (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp),
-                color = BrandAccent,
-                trackColor = Color.White.copy(alpha = 0.2f)
-            )
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TrackArtwork(
                     artworkUri = track.artworkUri,
                     isOnline = track.isOnline,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(42.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1248,23 +1816,19 @@ private fun MiniPlayerBar(
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = SpotifyTextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                IconButton(onClick = onSkipPrevious, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.SkipPrevious,
-                        contentDescription = "Bài trước",
-                        tint = Color.White
-                    )
+                IconButton(onClick = onSkipPrevious, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = Color.White)
                 }
 
                 if (state.isBuffering) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = SpotifyGreen,
                         modifier = Modifier
                             .padding(horizontal = 8.dp)
                             .size(22.dp),
@@ -1274,21 +1838,18 @@ private fun MiniPlayerBar(
                     IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Phát / Tạm dừng",
-                            tint = Color.White
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
 
-                IconButton(onClick = onSkipNext, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.SkipNext,
-                        contentDescription = "Bài tiếp theo",
-                        tint = Color.White
-                    )
+                IconButton(onClick = onSkipNext, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White)
                 }
 
-                IconButton(onClick = onCycleRepeat, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = onCycleRepeat, modifier = Modifier.size(36.dp)) {
                     val repeatIcon = if (state.repeatMode == Player.REPEAT_MODE_ONE) {
                         Icons.Default.RepeatOne
                     } else {
@@ -1296,21 +1857,32 @@ private fun MiniPlayerBar(
                     }
                     Icon(
                         imageVector = repeatIcon,
-                        contentDescription = "Lặp lại",
-                        tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) {
-                            BrandAccent
-                        } else {
-                            Color.White.copy(alpha = 0.6f)
-                        }
+                        contentDescription = null,
+                        tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) SpotifyGreen else SpotifyTextMuted
                     )
                 }
             }
+
+            val progress = if (state.durationMs > 0L) {
+                (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp),
+                color = SpotifyGreen,
+                trackColor = Color.White.copy(alpha = 0.15f)
+            )
         }
     }
 }
 
 @Composable
 private fun FullPlayerContent(
+    s: AppStrings,
     state: PlayerUiState,
     isFavorite: Boolean,
     onCollapse: () -> Unit,
@@ -1326,47 +1898,42 @@ private fun FullPlayerContent(
 ) {
     val track = state.currentTrack ?: return
     var sliderDragPosition by remember(track.id) { mutableStateOf<Float?>(null) }
-    var playerTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Đang phát, 1 = Lời bài hát
+    var playerTab by rememberSaveable { mutableIntStateOf(0) }
 
     val bgGradient = Brush.verticalGradient(
-        colors = listOf(BrandBlue, Color(0xFF0E294B), DeepNavyBg)
+        colors = listOf(Color(0xFF143520), Color(0xFF0E1A12), SpotifyBlack)
     )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.92f)
+            .fillMaxHeight(0.94f)
             .background(bgGradient)
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top header with Spotify/ZingMP3 style switcher: Đang phát | Lời bài hát
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onCollapse) {
-                Icon(
-                    Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Thu gọn",
-                    tint = Color.White
-                )
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Color.White)
             }
 
             Surface(
-                color = Color.Black.copy(alpha = 0.25f),
+                color = Color.Black.copy(alpha = 0.35f),
                 shape = RoundedCornerShape(24.dp)
             ) {
                 Row(modifier = Modifier.padding(3.dp)) {
                     PlayerPagePill(
-                        label = "Đang phát",
+                        label = s.nowPlayingTab,
                         selected = playerTab == 0,
                         onClick = { playerTab = 0 }
                     )
                     PlayerPagePill(
-                        label = "Lời bài hát",
+                        label = s.lyricsTab,
                         selected = playerTab == 1,
                         onClick = { playerTab = 1 }
                     )
@@ -1376,8 +1943,8 @@ private fun FullPlayerContent(
             IconButton(onClick = onAddCurrentToPlaylist) {
                 Icon(
                     imageVector = Icons.Default.PlaylistAdd,
-                    contentDescription = "Thêm vào playlist",
-                    tint = BrandAccent
+                    contentDescription = s.addToPlaylist,
+                    tint = SpotifyGreen
                 )
             }
         }
@@ -1385,7 +1952,6 @@ private fun FullPlayerContent(
         Spacer(modifier = Modifier.height(12.dp))
 
         if (playerTab == 0) {
-            // ===== PAGE 0: NOW PLAYING ARTWORK =====
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1397,9 +1963,9 @@ private fun FullPlayerContent(
                     artworkUri = track.artworkUri,
                     isOnline = track.isOnline,
                     modifier = Modifier
-                        .fillMaxWidth(0.76f)
+                        .fillMaxWidth(0.78f)
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(18.dp))
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -1421,7 +1987,7 @@ private fun FullPlayerContent(
                         Text(
                             text = track.artist,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.75f),
+                            color = SpotifyTextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1429,16 +1995,16 @@ private fun FullPlayerContent(
                     IconButton(onClick = onToggleFavorite) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "Yêu thích",
-                            tint = if (isFavorite) Color(0xFFFF5C8A) else Color.White,
+                            contentDescription = null,
+                            tint = if (isFavorite) SpotifyGreen else Color.White,
                             modifier = Modifier.size(28.dp)
                         )
                     }
                 }
             }
         } else {
-            // ===== PAGE 1: SYNCED KARAOKE LYRICS (SPOTIFY / ZINGMP3 STYLE) =====
             LyricsPageContent(
+                s = s,
                 track = track,
                 state = state,
                 onSeekTo = onSeekTo,
@@ -1449,7 +2015,6 @@ private fun FullPlayerContent(
             )
         }
 
-        // ===== BOTTOM CONTROLS (SHARED ACROSS BOTH PAGES) =====
         val durationFloat = state.durationMs.coerceAtLeast(1L).toFloat()
         val displayPosition = sliderDragPosition ?: state.positionMs.toFloat().coerceIn(0f, durationFloat)
 
@@ -1462,9 +2027,9 @@ private fun FullPlayerContent(
             },
             valueRange = 0f..durationFloat,
             colors = SliderDefaults.colors(
-                thumbColor = BrandAccent,
-                activeTrackColor = BrandAccent,
-                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                thumbColor = SpotifyGreen,
+                activeTrackColor = SpotifyGreen,
+                inactiveTrackColor = Color.White.copy(alpha = 0.2f)
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -1476,12 +2041,12 @@ private fun FullPlayerContent(
             Text(
                 text = formatDuration(displayPosition.toLong()),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.75f)
+                color = SpotifyTextMuted
             )
             Text(
                 text = formatDuration(state.durationMs),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.75f)
+                color = SpotifyTextMuted
             )
         }
 
@@ -1495,15 +2060,15 @@ private fun FullPlayerContent(
             IconButton(onClick = onToggleShuffle) {
                 Icon(
                     imageVector = Icons.Default.Shuffle,
-                    contentDescription = "Trộn bài",
-                    tint = if (state.shuffleEnabled) BrandAccent else Color.White.copy(alpha = 0.65f)
+                    contentDescription = null,
+                    tint = if (state.shuffleEnabled) SpotifyGreen else SpotifyTextMuted
                 )
             }
 
             IconButton(onClick = onSkipPrevious, modifier = Modifier.size(52.dp)) {
                 Icon(
                     imageVector = Icons.Default.SkipPrevious,
-                    contentDescription = "Bài trước",
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(38.dp)
                 )
@@ -1511,21 +2076,21 @@ private fun FullPlayerContent(
 
             Surface(
                 shape = CircleShape,
-                color = Color.White,
+                color = SpotifyGreen,
                 modifier = Modifier.size(64.dp)
             ) {
                 IconButton(onClick = onTogglePlayPause, modifier = Modifier.fillMaxSize()) {
                     if (state.isBuffering) {
                         CircularProgressIndicator(
-                            color = BrandBlue,
+                            color = Color.Black,
                             modifier = Modifier.size(28.dp),
                             strokeWidth = 3.dp
                         )
                     } else {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Phát / Tạm dừng",
-                            tint = BrandBlue,
+                            contentDescription = null,
+                            tint = Color.Black,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -1535,7 +2100,7 @@ private fun FullPlayerContent(
             IconButton(onClick = onSkipNext, modifier = Modifier.size(52.dp)) {
                 Icon(
                     imageVector = Icons.Default.SkipNext,
-                    contentDescription = "Bài tiếp theo",
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(38.dp)
                 )
@@ -1549,12 +2114,8 @@ private fun FullPlayerContent(
                 }
                 Icon(
                     imageVector = repeatIcon,
-                    contentDescription = "Lặp lại",
-                    tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) {
-                        BrandAccent
-                    } else {
-                        Color.White.copy(alpha = 0.65f)
-                    }
+                    contentDescription = null,
+                    tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) SpotifyGreen else SpotifyTextMuted
                 )
             }
         }
@@ -1566,26 +2127,32 @@ private fun FullPlayerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val repeatLabel = when (state.repeatMode) {
-                    Player.REPEAT_MODE_ALL -> "Lặp: Danh sách"
-                    Player.REPEAT_MODE_ONE -> "Lặp: 1 bài"
-                    else -> "Lặp: Tắt"
+                    Player.REPEAT_MODE_ALL -> s.repeatAll
+                    Player.REPEAT_MODE_ONE -> s.repeatOne
+                    else -> s.repeatOff
                 }
                 FilterChip(
                     selected = state.shuffleEnabled,
                     onClick = onToggleShuffle,
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = BrandBlueLight,
-                        selectedLabelColor = Color.White
+                        selectedContainerColor = SpotifyGreen,
+                        selectedLabelColor = Color.Black,
+                        containerColor = SpotifyChipBg,
+                        labelColor = Color.White
                     ),
-                    label = { Text(if (state.shuffleEnabled) "Trộn bài: Bật" else "Trộn bài: Tắt") }
+                    border = null,
+                    label = { Text(if (state.shuffleEnabled) s.shuffleOn else s.shuffleOff) }
                 )
                 FilterChip(
                     selected = state.repeatMode != Player.REPEAT_MODE_OFF,
                     onClick = onCycleRepeat,
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = BrandBlueLight,
-                        selectedLabelColor = Color.White
+                        selectedContainerColor = SpotifyGreen,
+                        selectedLabelColor = Color.Black,
+                        containerColor = SpotifyChipBg,
+                        labelColor = Color.White
                     ),
+                    border = null,
                     label = { Text(repeatLabel) }
                 )
             }
@@ -1602,7 +2169,7 @@ private fun PlayerPagePill(
     onClick: () -> Unit
 ) {
     Surface(
-        color = if (selected) BrandBlueLight else Color.Transparent,
+        color = if (selected) SpotifyGreen else Color.Transparent,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.clickable(onClick = onClick)
     ) {
@@ -1610,7 +2177,7 @@ private fun PlayerPagePill(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+            color = if (selected) Color.Black else Color.White.copy(alpha = 0.75f),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
         )
     }
@@ -1618,6 +2185,7 @@ private fun PlayerPagePill(
 
 @Composable
 private fun LyricsPageContent(
+    s: AppStrings,
     track: Track,
     state: PlayerUiState,
     onSeekTo: (Long) -> Unit,
@@ -1649,32 +2217,25 @@ private fun LyricsPageContent(
                 Text(
                     text = track.artist,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = SpotifyTextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(onClick = onReloadLyrics) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Tải lại lời",
-                    tint = BrandAccent
-                )
+                Icon(Icons.Default.Refresh, contentDescription = s.reloadLyrics, tint = SpotifyGreen)
             }
         }
 
-        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
 
         when {
             state.isLoadingLyrics -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = BrandAccent)
+                        CircularProgressIndicator(color = SpotifyGreen)
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Đang tìm lời bài hát...",
-                            color = Color.White.copy(alpha = 0.8f)
-                        )
+                        Text(text = s.loadingLyrics, color = SpotifyTextMuted)
                     }
                 }
             }
@@ -1707,9 +2268,9 @@ private fun LyricsPageContent(
                             lineHeight = if (isCurrent) 28.sp else 23.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                             color = when {
-                                isCurrent -> BrandAccent
-                                isPast -> Color.White.copy(alpha = 0.45f)
-                                else -> Color.White.copy(alpha = 0.82f)
+                                isCurrent -> SpotifyGreen
+                                isPast -> Color.White.copy(alpha = 0.4f)
+                                else -> Color.White.copy(alpha = 0.85f)
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1746,14 +2307,14 @@ private fun LyricsPageContent(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "Chưa tìm thấy lời cho bài hát này.\nHãy đảm bảo tên bài hát đúng chuẩn hoặc kiểm tra mạng.",
+                            text = s.noLyricsFound,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = SpotifyTextMuted,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         OutlinedButton(onClick = onReloadLyrics) {
-                            Text("Tìm lại lời", color = BrandAccent)
+                            Text(s.reloadLyrics, color = SpotifyGreen)
                         }
                     }
                 }
@@ -1764,6 +2325,7 @@ private fun LyricsPageContent(
 
 @Composable
 private fun PlaylistNameDialog(
+    s: AppStrings,
     title: String,
     confirmText: String,
     initialName: String,
@@ -1774,13 +2336,14 @@ private fun PlaylistNameDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = SpotifySurfaceElevated,
         title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Tên playlist") },
-                placeholder = { Text("VD: Nhạc Chill, Tập Gym...") },
+                label = { Text(s.playlistNameLabel) },
+                placeholder = { Text(s.playlistNameHint) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1789,14 +2352,14 @@ private fun PlaylistNameDialog(
             Button(
                 onClick = { onConfirm(name) },
                 enabled = name.trim().isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
             ) {
-                Text(confirmText, color = Color.White)
+                Text(confirmText, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Hủy")
+                Text(s.cancel, color = SpotifyTextMuted)
             }
         }
     )
@@ -1804,6 +2367,7 @@ private fun PlaylistNameDialog(
 
 @Composable
 private fun AddToPlaylistDialog(
+    s: AppStrings,
     track: Track,
     playlists: List<Playlist>,
     onDismiss: () -> Unit,
@@ -1814,13 +2378,14 @@ private fun AddToPlaylistDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Thêm vào Playlist") },
+        containerColor = SpotifySurfaceElevated,
+        title = { Text(s.addToPlaylist) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = track.title,
                     style = MaterialTheme.typography.bodySmall,
-                    color = BrandAccent,
+                    color = SpotifyGreen,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1834,7 +2399,7 @@ private fun AddToPlaylistDialog(
                     ) {
                         playlists.forEach { pl ->
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                color = SpotifyChipBg,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1855,9 +2420,9 @@ private fun AddToPlaylistDialog(
                                         modifier = Modifier.weight(1f)
                                     )
                                     Text(
-                                        text = "${pl.tracks.size} bài",
+                                        text = "${pl.tracks.size} ${s.songsCount}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = SpotifyTextMuted
                                     )
                                 }
                             }
@@ -1869,8 +2434,8 @@ private fun AddToPlaylistDialog(
                 OutlinedTextField(
                     value = newPlaylistName,
                     onValueChange = { newPlaylistName = it },
-                    label = { Text("Hoặc tạo playlist mới") },
-                    placeholder = { Text("Nhập tên playlist...") },
+                    label = { Text(s.orCreateNewPlaylist) },
+                    placeholder = { Text(s.playlistNameHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1880,22 +2445,22 @@ private fun AddToPlaylistDialog(
             if (newPlaylistName.trim().isNotEmpty()) {
                 Button(
                     onClick = { onCreateAndAdd(newPlaylistName) },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                    colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
                 ) {
-                    Text("Tạo & Thêm", color = Color.White)
+                    Text(s.createAndAdd, fontWeight = FontWeight.Bold)
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Đóng")
+                Text(s.close, color = SpotifyTextMuted)
             }
         }
     )
 }
 
 @Composable
-private fun PermissionRequestCard(onGrantClick: () -> Unit) {
+private fun PermissionRequestCard(s: AppStrings, onGrantClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1906,35 +2471,36 @@ private fun PermissionRequestCard(onGrantClick: () -> Unit) {
             Icon(
                 imageVector = Icons.Default.LibraryMusic,
                 contentDescription = null,
-                tint = BrandAccent,
+                tint = SpotifyGreen,
                 modifier = Modifier.size(56.dp)
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Cần quyền đọc nhạc trên máy",
+                text = s.permissionTitle,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Cho phép Starmusic truy cập thư viện âm thanh để quét các file MP3, FLAC, WAV trên điện thoại.",
+                text = s.permissionDesc,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = SpotifyTextMuted,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(20.dp))
             Button(
                 onClick = onGrantClick,
-                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
             ) {
-                Text("Cấp quyền ngay", color = Color.White)
+                Text(s.grantPermission, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-private fun EmptyLibraryMessage(isOnlineTab: Boolean, hasSearch: Boolean) {
+private fun EmptyLibraryMessage(s: AppStrings, isOnlineTab: Boolean, hasSearch: Boolean) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1945,18 +2511,18 @@ private fun EmptyLibraryMessage(isOnlineTab: Boolean, hasSearch: Boolean) {
             Icon(
                 imageVector = if (isOnlineTab) Icons.Default.CloudQueue else Icons.Default.MusicNote,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = SpotifyTextMuted,
                 modifier = Modifier.size(48.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = when {
-                    hasSearch -> "Không tìm thấy bài hát phù hợp. Hãy thử từ khóa khác!"
-                    isOnlineTab -> "Không có bài hát nào để hiển thị."
-                    else -> "Chưa tìm thấy file nhạc trong máy. Hãy copy file MP3 vào thư mục Music."
+                    hasSearch -> s.emptySearch
+                    isOnlineTab -> s.emptyOnline
+                    else -> s.emptyLocal
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = SpotifyTextMuted,
                 textAlign = TextAlign.Center
             )
         }
@@ -1965,6 +2531,7 @@ private fun EmptyLibraryMessage(isOnlineTab: Boolean, hasSearch: Boolean) {
 
 @Composable
 private fun AddOnlineTrackDialog(
+    s: AppStrings,
     onDismiss: () -> Unit,
     onAdd: (title: String, artist: String, url: String) -> Unit
 ) {
@@ -1972,30 +2539,40 @@ private fun AddOnlineTrackDialog(
     var title by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf("") }
 
+    val detectedDriveId = remember(url) { CloudLinkHelper.extractGoogleDriveFileId(url) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Thêm link MP3 / Stream") },
+        containerColor = SpotifySurfaceElevated,
+        title = { Text(s.addDriveDialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Đường dẫn âm thanh (URL)*") },
-                    placeholder = { Text("https://.../song.mp3") },
+                    label = { Text(s.driveUrlLabel) },
+                    placeholder = { Text("https://drive.google.com/file/d/.../view") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (detectedDriveId != null) {
+                    Text(
+                        text = s.driveDetected,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SpotifyGreen
+                    )
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Tên bài hát (tùy chọn)") },
+                    label = { Text(s.songTitleLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = artist,
                     onValueChange = { artist = it },
-                    label = { Text("Ca sĩ / Nguồn (tùy chọn)") },
+                    label = { Text(s.artistLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -2005,14 +2582,65 @@ private fun AddOnlineTrackDialog(
             Button(
                 onClick = { onAdd(title, artist, url) },
                 enabled = url.trim().startsWith("http://") || url.trim().startsWith("https://"),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
             ) {
-                Text("Thêm", color = Color.White)
+                Text(s.add, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Hủy")
+                Text(s.cancel, color = SpotifyTextMuted)
+            }
+        }
+    )
+}
+
+@Composable
+private fun ImportDriveJsonDialog(
+    s: AppStrings,
+    onDismiss: () -> Unit,
+    onImport: (String) -> Unit
+) {
+    var url by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SpotifySurfaceElevated,
+        title = { Text(s.importJsonTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = s.importJsonDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SpotifyTextMuted
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(s.importJsonUrlLabel) },
+                    placeholder = { Text("https://drive.google.com/file/d/.../view") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "JSON: [{\"title\":\"Song\",\"artist\":\"Artist\",\"url\":\"Drive link\"}]",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SpotifyGreen
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onImport(url) },
+                enabled = url.trim().startsWith("http://") || url.trim().startsWith("https://"),
+                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
+            ) {
+                Text(s.importNow, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(s.cancel, color = SpotifyTextMuted)
             }
         }
     )

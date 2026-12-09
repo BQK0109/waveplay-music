@@ -32,7 +32,8 @@ class OnlineTrackRepository(context: Context) {
                         uri = obj.optString("uri", ""),
                         artworkUri = obj.optString("artworkUri", "").ifBlank { null },
                         durationMs = obj.optLong("durationMs", 0L),
-                        isOnline = true
+                        isOnline = true,
+                        sourceLabel = obj.optString("sourceLabel", "Drive")
                     )
                 )
             }
@@ -53,6 +54,7 @@ class OnlineTrackRepository(context: Context) {
                 put("uri", track.uri)
                 put("artworkUri", track.artworkUri ?: "")
                 put("durationMs", track.durationMs)
+                put("sourceLabel", track.sourceLabel)
             }
             array.put(obj)
         }

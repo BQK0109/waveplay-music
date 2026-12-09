@@ -1,15 +1,38 @@
 import html
+import http.cookiejar
 import os
 import re
 import sys
+import tempfile
+import threading
+import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
 
 AUDIO_EXTS = {"mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "wma"}
+MIME_BY_EXT = {
+    "mp3": "audio/mpeg",
+    "m4a": "audio/mp4",
+    "mp4": "audio/mp4",
+    "wav": "audio/wav",
+    "flac": "audio/flac",
+    "ogg": "audio/ogg",
+    "aac": "audio/aac",
+    "opus": "audio/opus",
+    "wma": "audio/x-ms-wma",
+}
+
 FOLDER_RE = re.compile(r"drive\.google\.com/(?:drive/(?:u/\d+/)?(?:mobile/)?)?folders/([a-zA-Z0-9_-]+)")
 RES_KEY_RE = re.compile(r"[?&]resourcekey=([a-zA-Z0-9_-]+)")
 ENTRY_RE = re.compile(r'id="entry-([a-zA-Z0-9_-]+)".*?class="flip-entry-title">([^<]+)<', re.S)
 LINK_FALLBACK_RE = re.compile(r'drive\.google\.com/file/d/([a-zA-Z0-9_-]+)/view.*?class="flip-entry-title">([^<]+)<', re.S)
+
+CACHE_DIR = os.path.join(tempfile.gettempdir(), "starmusic_drive_cache")
+os.makedirs(CACHE_DIR, exist_ok=True)
+DOWNLOAD_LOCKS = {}
+LOCKS_GUARD = threading.Lock()
+PROXY_PORT = 0
 
 
 def resource_path(relative_path: str) -> str:
@@ -17,7 +40,162 @@ def resource_path(relative_path: str) -> str:
     return os.path.join(base_path, relative_path)
 
 
+def sniff_mime(data_prefix: bytes, ext_hint: str) -> str:
+    if len(data_prefix) >= 12 and data_prefix[4:8] == b"ftyp":
+        return "audio/mp4"
+    if data_prefix.startswith(b"ID3") or (len(data_prefix) >= 2 and data_prefix[0] == 0xFF and (data_prefix[1] & 0xE0) == 0xE0):
+        return "audio/mpeg"
+    if data_prefix.startswith(b"fLaC"):
+        return "audio/flac"
+    if data_prefix.startswith(b"RIFF") and data_prefix[8:12] == b"WAVE":
+        return "audio/wav"
+    if data_prefix.startswith(b"OggS"):
+        return "audio/ogg"
+    return MIME_BY_EXT.get(ext_hint.lower(), "audio/mpeg")
+
+
+def download_drive_file_to_cache(file_id: str) -> str:
+    cache_path = os.path.join(CACHE_DIR, f"{file_id}.bin")
+    with LOCKS_GUARD:
+        lock = DOWNLOAD_LOCKS.setdefault(file_id, threading.Lock())
+
+    with lock:
+        if os.path.exists(cache_path) and os.path.getsize(cache_path) > 4096:
+            return cache_path
+
+        cj = http.cookiejar.CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+        opener.addheaders = [
+            ("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Starmusic/2.2"),
+            ("Accept", "*/*"),
+        ]
+
+        candidate_urls = [
+            f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t",
+            f"https://drive.google.com/uc?export=download&id={file_id}&confirm=t",
+        ]
+
+        last_err = None
+        for url in candidate_urls:
+            try:
+                resp = opener.open(url, timeout=25)
+                ctype = (resp.headers.get("Content-Type") or "").lower()
+                if "text/html" in ctype:
+                    body = resp.read().decode("utf-8", errors="ignore")
+                    confirm_m = re.search(r'name="confirm"\s+value="([^"]+)"', body)
+                    uuid_m = re.search(r'name="uuid"\s+value="([^"]+)"', body)
+                    if confirm_m:
+                        next_url = f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm={confirm_m.group(1)}"
+                        if uuid_m:
+                            next_url += f"&uuid={uuid_m.group(1)}"
+                        resp = opener.open(next_url, timeout=25)
+                        ctype = (resp.headers.get("Content-Type") or "").lower()
+                        if "text/html" in ctype:
+                            continue
+                    else:
+                        continue
+
+                tmp_path = cache_path + ".part"
+                with open(tmp_path, "wb") as out:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                if os.path.getsize(tmp_path) > 4096:
+                    os.replace(tmp_path, cache_path)
+                    return cache_path
+            except Exception as exc:
+                last_err = exc
+
+        raise RuntimeError(f"Drive download failed: {last_err}")
+
+
+class AudioProxyHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path != "/drive-stream":
+            self.send_response(404)
+            self.end_headers()
+            return
+
+        params = urllib.parse.parse_qs(parsed.query)
+        file_id = (params.get("id") or [""])[0].strip()
+        ext_hint = (params.get("ext") or ["mp3"])[0].strip()
+        if not file_id:
+            self.send_response(400)
+            self.end_headers()
+            return
+
+        try:
+            file_path = download_drive_file_to_cache(file_id)
+            file_size = os.path.getsize(file_path)
+            with open(file_path, "rb") as f:
+                prefix = f.read(32)
+            mime = sniff_mime(prefix, ext_hint)
+
+            range_header = self.headers.get("Range")
+            if range_header and range_header.startswith("bytes="):
+                spec = range_header.replace("bytes=", "").split(",")[0].strip()
+                start_s, end_s = spec.split("-", 1)
+                start = int(start_s) if start_s else 0
+                end = int(end_s) if end_s else file_size - 1
+                end = min(end, file_size - 1)
+                length = max(0, end - start + 1)
+
+                self.send_response(206)
+                self.send_header("Content-Type", mime)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+                self.send_header("Content-Length", str(length))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+
+                with open(file_path, "rb") as f:
+                    f.seek(start)
+                    remaining = length
+                    while remaining > 0:
+                        chunk = f.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+            else:
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(file_size))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+
+                with open(file_path, "rb") as f:
+                    while True:
+                        chunk = f.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+        except Exception as exc:
+            self.send_response(502)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(str(exc).encode("utf-8", errors="ignore"))
+
+
+def start_proxy_server() -> int:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), AudioProxyHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return port
+
+
 class DesktopApi:
+    def get_proxy_port(self) -> int:
+        return PROXY_PORT
+
     def scan_drive_folder(self, folder_url: str) -> dict:
         m = FOLDER_RE.search((folder_url or "").strip())
         if not m:
@@ -33,7 +211,7 @@ class DesktopApi:
         try:
             req = urllib.request.Request(
                 embed_url,
-                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Starmusic/2.1"},
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Starmusic/2.2"},
             )
             with urllib.request.urlopen(req, timeout=15) as resp:
                 page = resp.read().decode("utf-8", errors="ignore")
@@ -72,6 +250,7 @@ class DesktopApi:
                     "title": title,
                     "artist": artist,
                     "uri": f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t",
+                    "ext": ext,
                     "artwork": None,
                     "sourceLabel": "Drive",
                 }
@@ -88,14 +267,16 @@ class DesktopApi:
 
 
 def main() -> None:
+    global PROXY_PORT
+    PROXY_PORT = start_proxy_server()
     html_file = resource_path("index.html")
     webview.create_window(
         title="Starmusic",
         url=html_file,
         js_api=DesktopApi(),
-        width=1100,
-        height=740,
-        min_size=(420, 620),
+        width=1120,
+        height=760,
+        min_size=(480, 640),
         background_color="#0A0A0A",
     )
     webview.start()

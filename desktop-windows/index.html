@@ -324,9 +324,9 @@ const STRINGS = {
     localEmpty: 'Chưa có bài nhạc nào trên Laptop.\nBấm nút xanh phía trên để chọn các file MP3 từ máy tính của bạn!',
     searchOnline: 'Tìm bài hát, ca sĩ Việt & Quốc tế...',
     searchBtn: 'Tìm', onlyFull: 'Chỉ bài Full', trending: 'Thịnh hành',
-    driveTitle: 'Kho nhạc Google Drive (Full bài)',
-    driveDesc: 'Upload MP3 lên Google Drive → bật chia sẻ "Bất kỳ ai có liên kết" → dán link vào đây để nghe trọn bài & chạy lời Karaoke.',
-    addDrive: 'Thêm link Drive', urlHint: 'Dán link Google Drive hoặc MP3...', titleHint: 'Tên bài hát (để tìm lời Karaoke)', artistHint: 'Ca sĩ (tùy chọn)',
+    driveTitle: 'Thư mục & Nhạc Google Drive (Full bài)',
+    driveDesc: 'Bỏ tất cả MP3 vào 1 Folder Google Drive → bật chia sẻ "Bất kỳ ai có liên kết" → dán link Folder (hoặc link 1 file) vào đây để tự quét & phát Full bài!',
+    addDrive: 'Thêm / Quét Folder', urlHint: 'Dán link Folder hoặc File Google Drive...', titleHint: 'Tên bài (nếu thêm 1 file)', artistHint: 'Ca sĩ (tùy chọn)',
     driveEmpty: 'Chưa có bài Google Drive nào.',
     createPl: '+ Tạo Playlist mới', plHint: 'Tên playlist mới...', songs: 'bài hát', playAll: 'Phát tất cả',
     greeting: 'Xin chào', guest: 'Người yêu nhạc', nameLabel: 'Tên hiển thị của bạn', saveName: 'Lưu tên',
@@ -340,9 +340,9 @@ const STRINGS = {
     localEmpty: 'No local songs loaded yet.\nClick the green button above to choose MP3/FLAC files from your PC!',
     searchOnline: 'Search Vietnamese & global songs, artists...',
     searchBtn: 'Search', onlyFull: 'Full Only', trending: 'Trending',
-    driveTitle: 'Google Drive Full Music',
-    driveDesc: 'Upload MP3s to Google Drive → Share "Anyone with the link" → paste below for full playback & Karaoke lyrics.',
-    addDrive: 'Add Drive Link', urlHint: 'Paste Google Drive or MP3 link...', titleHint: 'Song title (for Karaoke lyrics)', artistHint: 'Artist (optional)',
+    driveTitle: 'Google Drive Folder & Full Music',
+    driveDesc: 'Put MP3s in 1 Google Drive Folder → Share "Anyone with the link" → paste the Folder link (or 1 file link) below to auto-scan & play!',
+    addDrive: 'Add / Scan Folder', urlHint: 'Paste Google Drive Folder or File link...', titleHint: 'Song title (if single file)', artistHint: 'Artist (optional)',
     driveEmpty: 'No Google Drive tracks yet.',
     createPl: '+ Create Playlist', plHint: 'New playlist name...', songs: 'songs', playAll: 'Play All',
     greeting: 'Hi', guest: 'Music Lover', nameLabel: 'Your Display Name', saveName: 'Save Name',
@@ -558,12 +558,29 @@ function renderSuggestionsOnly() {
   `).join('');
 }
 
-function addDriveTrack() {
+async function addDriveTrack() {
   const urlEl = document.getElementById('driveUrl');
   const titleEl = document.getElementById('driveTitle');
   const artistEl = document.getElementById('driveArtist');
   const raw = (urlEl?.value || '').trim();
   if (!raw.startsWith('http')) return toast('URL không hợp lệ');
+
+  if (raw.includes('drive.google.com') && raw.includes('/folders/')) {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.scan_drive_folder) {
+      toast('⏳ Đang quét thư mục Google Drive...');
+      const res = await window.pywebview.api.scan_drive_folder(raw);
+      if (!res || !res.ok) return toast(res?.error || 'Không quét được thư mục');
+      const existing = new Set(state.driveTracks.map(x => x.uri));
+      const fresh = res.tracks.filter(x => !existing.has(x.uri));
+      state.driveTracks = [...fresh, ...state.driveTracks];
+      localStorage.setItem('sm_drive', JSON.stringify(state.driveTracks));
+      renderMain();
+      return toast(`✓ Đã quét ${res.tracks.length} bài (${fresh.length} bài mới)`);
+    } else {
+      return toast('Hãy mở bằng Starmusic.exe (hoặc bản Android APK) để quét Folder Drive tự động!');
+    }
+  }
+
   const norm = normalizeDriveUrl(raw);
   const track = {
     id: 'drv_' + Date.now(),

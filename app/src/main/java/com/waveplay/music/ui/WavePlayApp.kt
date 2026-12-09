@@ -172,6 +172,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
     var selectedPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var showAddOnlineDialog by remember { mutableStateOf(false) }
+    var showScanFolderDialog by remember { mutableStateOf(false) }
     var showImportJsonDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var playlistToRename by remember { mutableStateOf<Playlist?>(null) }
@@ -645,15 +646,23 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 }
 
                 2 -> {
-                    // ===== TAB 2: GOOGLE DRIVE FULL STREAM =====
+                    // ===== TAB 2: GOOGLE DRIVE FULL STREAM (FOLDER + SINGLE FILE) =====
                     GoogleDriveMusicSection(
                         s = s,
                         tracks = state.onlineTracks,
+                        savedFolderUrl = state.savedDriveFolderUrl,
                         isImporting = state.isImportingCloud,
                         currentTrackId = state.currentTrack?.id,
                         isPlaying = state.isPlaying,
+                        onOpenScanFolder = { showScanFolderDialog = true },
+                        onQuickSyncFolder = {
+                            if (state.savedDriveFolderUrl.isNotBlank()) {
+                                viewModel.syncGoogleDriveFolder(state.savedDriveFolderUrl)
+                            } else {
+                                showScanFolderDialog = true
+                            }
+                        },
                         onAddDriveTrack = { showAddOnlineDialog = true },
-                        onImportJson = { showImportJsonDialog = true },
                         onPlayTrack = { index -> viewModel.playFromList(state.onlineTracks, index) },
                         onAddToPlaylist = { track -> trackToAddToPlaylist = track },
                         onDeleteTrack = { trackId -> viewModel.removeOnlineTrack(trackId) }
@@ -739,6 +748,18 @@ fun WavePlayApp(viewModel: MusicViewModel) {
             onAdd = { title, artist, url ->
                 viewModel.addOnlineTrack(title, artist, url)
                 showAddOnlineDialog = false
+            }
+        )
+    }
+
+    if (showScanFolderDialog) {
+        ScanDriveFolderDialog(
+            s = s,
+            initialUrl = state.savedDriveFolderUrl,
+            onDismiss = { showScanFolderDialog = false },
+            onScan = { folderUrl ->
+                viewModel.syncGoogleDriveFolder(folderUrl)
+                showScanFolderDialog = false
             }
         )
     }
@@ -1288,11 +1309,13 @@ private fun SearchSuggestionsCard(
 private fun GoogleDriveMusicSection(
     s: AppStrings,
     tracks: List<Track>,
+    savedFolderUrl: String,
     isImporting: Boolean,
     currentTrackId: String?,
     isPlaying: Boolean,
+    onOpenScanFolder: () -> Unit,
+    onQuickSyncFolder: () -> Unit,
     onAddDriveTrack: () -> Unit,
-    onImportJson: () -> Unit,
     onPlayTrack: (Int) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onDeleteTrack: (String) -> Unit
@@ -1306,18 +1329,33 @@ private fun GoogleDriveMusicSection(
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.CloudDone,
-                        contentDescription = null,
-                        tint = SpotifyGreen
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = s.driveCardTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CloudDone,
+                            contentDescription = null,
+                            tint = SpotifyGreen
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = s.driveCardTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (savedFolderUrl.isNotBlank()) {
+                        IconButton(onClick = onQuickSyncFolder, enabled = !isImporting) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = s.syncFolderNow,
+                                tint = SpotifyGreen
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -1328,7 +1366,8 @@ private fun GoogleDriveMusicSection(
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick = onAddDriveTrack,
+                        onClick = onOpenScanFolder,
+                        enabled = !isImporting,
                         shape = RoundedCornerShape(24.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SpotifyGreen,
@@ -1336,27 +1375,26 @@ private fun GoogleDriveMusicSection(
                         ),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(s.addDriveLink, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = onImportJson,
-                        enabled = !isImporting,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
                         if (isImporting) {
                             CircularProgressIndicator(
-                                color = SpotifyGreen,
+                                color = Color.Black,
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Icon(Icons.Default.CloudUpload, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(s.importJson, color = SpotifyGreen, maxLines = 1)
+                        Text(s.scanDriveFolder, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onAddDriveTrack,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(s.addDriveLink, color = SpotifyGreen, maxLines = 1)
                     }
                 }
             }
@@ -2540,6 +2578,7 @@ private fun AddOnlineTrackDialog(
     var artist by remember { mutableStateOf("") }
 
     val detectedDriveId = remember(url) { CloudLinkHelper.extractGoogleDriveFileId(url) }
+    val detectedFolderId = remember(url) { CloudLinkHelper.extractGoogleDriveFolderId(url) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2551,31 +2590,39 @@ private fun AddOnlineTrackDialog(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text(s.driveUrlLabel) },
-                    placeholder = { Text("https://drive.google.com/file/d/.../view") },
+                    placeholder = { Text("https://drive.google.com/drive/folders/...") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (detectedDriveId != null) {
+                if (detectedFolderId != null) {
+                    Text(
+                        text = s.driveFolderDetected,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SpotifyGreen
+                    )
+                } else if (detectedDriveId != null) {
                     Text(
                         text = s.driveDetected,
                         style = MaterialTheme.typography.labelSmall,
                         color = SpotifyGreen
                     )
                 }
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(s.songTitleLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = artist,
-                    onValueChange = { artist = it },
-                    label = { Text(s.artistLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (detectedFolderId == null) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(s.songTitleLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = artist,
+                        onValueChange = { artist = it },
+                        label = { Text(s.artistLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         },
         confirmButton = {
@@ -2585,6 +2632,61 @@ private fun AddOnlineTrackDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
             ) {
                 Text(s.add, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(s.cancel, color = SpotifyTextMuted)
+            }
+        }
+    )
+}
+
+@Composable
+private fun ScanDriveFolderDialog(
+    s: AppStrings,
+    initialUrl: String,
+    onDismiss: () -> Unit,
+    onScan: (String) -> Unit
+) {
+    var folderUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
+    val validFolder = remember(folderUrl) { CloudLinkHelper.extractGoogleDriveFolderId(folderUrl) != null }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SpotifySurfaceElevated,
+        title = { Text(s.scanFolderDialogTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = s.scanFolderDialogDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SpotifyTextMuted
+                )
+                OutlinedTextField(
+                    value = folderUrl,
+                    onValueChange = { folderUrl = it },
+                    label = { Text(s.driveFolderUrlLabel) },
+                    placeholder = { Text("https://drive.google.com/drive/folders/...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (validFolder) {
+                    Text(
+                        text = s.driveFolderDetected,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SpotifyGreen
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onScan(folderUrl) },
+                enabled = validFolder,
+                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
+            ) {
+                Text(s.scanNow, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

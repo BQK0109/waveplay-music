@@ -39,6 +39,7 @@ import java.util.UUID
 data class PlayerUiState(
     val userName: String = "",
     val language: String = "vi",
+    val savedDriveFolderUrl: String = "",
     val localTracks: List<Track> = emptyList(),
     val onlineTracks: List<Track> = emptyList(),
     val audiusTracks: List<Track> = emptyList(),
@@ -133,7 +134,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 userName = userPrefsRepo.getUserName(),
-                language = userPrefsRepo.getLanguage()
+                language = userPrefsRepo.getLanguage(),
+                savedDriveFolderUrl = userPrefsRepo.getDriveFolderUrl()
             )
         }
     }
@@ -379,6 +381,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val trimmedUrl = url.trim()
         if (trimmedUrl.isBlank()) return
 
+        // If user pasted a Google Drive Folder link, scan the entire folder automatically!
+        if (CloudLinkHelper.extractGoogleDriveFolderId(trimmedUrl) != null) {
+            syncGoogleDriveFolder(trimmedUrl)
+            return
+        }
+
         val normalized = CloudLinkHelper.normalizeAudioUrl(trimmedUrl)
         val finalTitle = title.trim().ifBlank {
             if (normalized.isGoogleDrive) {
@@ -409,6 +417,45 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     "Đã thêm nhạc Google Drive: \"$finalTitle\""
                 } else {
                     "Đã lưu \"$finalTitle\""
+                }
+            )
+        }
+    }
+
+    fun syncGoogleDriveFolder(folderUrl: String) {
+        val trimmed = folderUrl.trim()
+        if (trimmed.isBlank()) return
+        userPrefsRepo.saveDriveFolderUrl(trimmed)
+        _uiState.update { it.copy(savedDriveFolderUrl = trimmed, isImportingCloud = true) }
+
+        viewModelScope.launch {
+            val result = CloudLinkHelper.scanGoogleDriveFolder(trimmed)
+            result.fold(
+                onSuccess = { scanned ->
+                    val existingUris = _uiState.value.onlineTracks.map { it.uri }.toSet()
+                    val fresh = scanned.filterNot { it.uri in existingUris }
+                    val merged = fresh + _uiState.value.onlineTracks
+                    onlineRepo.saveOnlineTracks(merged)
+                    val msg = if (_uiState.value.language == "en") {
+                        "Synced ${scanned.size} songs (${fresh.size} new) from Google Drive folder!"
+                    } else {
+                        "Đã quét ${scanned.size} bài nhạc (${fresh.size} bài mới) từ thư mục Google Drive!"
+                    }
+                    _uiState.update {
+                        it.copy(
+                            onlineTracks = merged,
+                            isImportingCloud = false,
+                            infoMessage = msg
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isImportingCloud = false,
+                            errorMessage = err.localizedMessage ?: "Không quét được thư mục Google Drive"
+                        )
+                    }
                 }
             )
         }

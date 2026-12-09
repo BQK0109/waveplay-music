@@ -19,8 +19,15 @@ class UserPreferencesRepository(context: Context) {
         prefs.edit().putString(KEY_LANGUAGE, safe).apply()
     }
 
+    fun getDriveFolderUrl(): String = prefs.getString(KEY_DRIVE_FOLDER_URL, "") ?: ""
+
+    fun saveDriveFolderUrl(url: String) {
+        prefs.edit().putString(KEY_DRIVE_FOLDER_URL, url.trim()).apply()
+    }
+
     companion object {
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_LANGUAGE = "language"
+        private const val KEY_DRIVE_FOLDER_URL = "drive_folder_url"
     }
 }

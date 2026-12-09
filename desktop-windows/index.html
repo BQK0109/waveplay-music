@@ -314,7 +314,7 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <audio id="audio" crossorigin="anonymous"></audio>
+  <audio id="audio" preload="auto"></audio>
 
 <script>
 const STRINGS = {
@@ -624,17 +624,37 @@ function addTrackToFirstPlaylist(track) {
   }
 }
 
+let retriedDriveFallback = false;
+
 function playQueue(list, idx) {
   state.queue = list;
   state.currentIndex = idx;
   const track = list[idx];
   if (!track) return;
+  retriedDriveFallback = false;
+  audio.pause();
   audio.src = track.uri;
-  audio.play().catch(() => toast('Không phát được bài này'));
+  audio.load();
+  audio.play().catch(err => {
+    console.error('Audio play error:', err);
+    toast(state.lang === 'en' ? 'Cannot play this track. Check internet or Drive sharing.' : 'Không phát được bài này. Hãy kiểm tra mạng hoặc quyền chia sẻ Drive.');
+  });
   updatePlayerUI();
   fetchLyrics(track);
   renderMain();
 }
+
+audio.addEventListener('error', () => {
+  const track = state.queue[state.currentIndex];
+  if (!track || retriedDriveFallback) return;
+  const m = (track.uri || '').match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (m && track.uri.includes('drive.usercontent.google.com')) {
+    retriedDriveFallback = true;
+    audio.src = `https://docs.google.com/uc?export=open&id=${m[1]}`;
+    audio.load();
+    audio.play().catch(() => {});
+  }
+});
 
 function togglePlay() {
   if (!audio.src) return;

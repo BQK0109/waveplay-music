@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Starmusic — Windows & Web</title>
+  <title>Moon Tune — Windows & Web</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -17,6 +17,8 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --border: #334155;
+      --on-accent: #ffffff;
+      --modal-bg: linear-gradient(180deg, #2b1d54 0%, #1a233a 45%, #0f172a 100%);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
     body {
@@ -55,7 +57,7 @@
       font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
       transition: background 0.15s, color 0.15s;
     }
-    .pill.active { background: var(--green); color: #fff; font-weight: 700; }
+    .pill.active { background: var(--green); color: var(--on-accent); font-weight: 700; }
     .pill.amber.active { background: var(--amber); color: #0f172a; font-weight: 700; }
     .pill.lang-pill { color: var(--green); margin-left: auto; }
     .brand-tag {
@@ -85,7 +87,7 @@
     .input:focus { border-color: var(--green); }
     .btn {
       padding: 10px 18px; border-radius: 24px; border: none;
-      background: var(--green); color: #fff;
+      background: var(--green); color: var(--on-accent);
       font-weight: 700; font-size: 13px; cursor: pointer;
     }
     .btn:hover { filter: brightness(1.06); }
@@ -162,7 +164,7 @@
     .mini-controls { display: flex; align-items: center; gap: 6px; }
     .play-circle {
       width: 38px; height: 38px; border-radius: 50%; border: none;
-      background: var(--green); color: #fff; font-weight: 900; font-size: 16px;
+      background: var(--green); color: var(--on-accent); font-weight: 900; font-size: 16px;
       cursor: pointer; display: flex; align-items: center; justify-content: center;
     }
     .progress-bar {
@@ -184,7 +186,7 @@
     /* Full Player & Synced Lyrics Modal */
     .modal-overlay {
       position: fixed; inset: 0; z-index: 100;
-      background: linear-gradient(180deg, #2b1d54 0%, #1a233a 45%, #0f172a 100%);
+      background: var(--modal-bg);
       display: none; flex-direction: column; padding: 18px 24px;
     }
     .modal-overlay.open { display: flex; }
@@ -236,14 +238,54 @@
       z-index: 200; display: none;
     }
     .empty { text-align: center; color: var(--muted); padding: 40px 16px; font-size: 14px; line-height: 1.6; }
+
+    /* Animated Color-Shifting Edge Border while Music is Playing */
+    @property --edge-angle {
+      syntax: '<angle>';
+      inherits: false;
+      initial-value: 0deg;
+    }
+    @keyframes spinEdgeColors {
+      from { --edge-angle: 0deg; }
+      to { --edge-angle: 360deg; }
+    }
+    .music-edge-border {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      padding: 4px;
+      background: conic-gradient(from var(--edge-angle), #8b5cf6, #ec4899, #f59e0b, #06b6d4, #10b981, #8b5cf6);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+    }
+    .music-edge-border.playing {
+      opacity: 1;
+      animation: spinEdgeColors 4s linear infinite;
+    }
+    .track-row.drag-over {
+      border-top: 2px solid var(--amber);
+      background: rgba(139, 92, 246, 0.16);
+    }
+    .drag-handle {
+      cursor: grab;
+      color: var(--green);
+      font-size: 18px;
+      padding: 4px 8px;
+      user-select: none;
+    }
+    .drag-handle:active { cursor: grabbing; color: var(--amber); }
   </style>
 </head>
 <body>
 
   <!-- Top Header -->
   <header class="top-header">
-    <button class="avatar-btn" id="avatarBtn" onclick="switchTab(4)">S</button>
-    <span class="brand-tag">Starmusic</span>
+    <button class="avatar-btn" id="avatarBtn" onclick="switchTab(4)">M</button>
+    <span class="brand-tag">🌙 Moon Tune</span>
     <div class="header-pills">
       <button class="pill active" id="pill0" onclick="switchTab(0)">Tất cả</button>
       <button class="pill" id="pill1" onclick="switchTab(1)">Khám phá</button>
@@ -253,6 +295,15 @@
       <button class="pill lang-pill" id="langPill" onclick="toggleLanguage()">VN / EN</button>
     </div>
   </header>
+
+  <!-- Auto-Update Banner -->
+  <div id="updateBanner" style="display:none;background:var(--surface);border-bottom:1px solid var(--green);padding:8px 18px;align-items:center;justify-content:space-between;gap:12px;">
+    <span id="updateBannerText" style="font-size:13px;font-weight:700;color:var(--text);"></span>
+    <div style="display:flex;gap:8px;">
+      <button class="btn" id="updateInstallBtn" style="padding:6px 14px;font-size:12px;" onclick="installDesktopUpdate()">Cập nhật ngay</button>
+      <button class="btn-outline" style="padding:6px 10px;font-size:12px;" onclick="document.getElementById('updateBanner').style.display='none'">✕</button>
+    </div>
+  </div>
 
   <!-- Main Content -->
   <main class="main" id="mainContent"></main>
@@ -324,6 +375,7 @@
     </div>
   </div>
 
+  <div class="music-edge-border" id="musicEdgeBorder"></div>
   <div class="toast" id="toast"></div>
   <audio id="audio" preload="auto"></audio>
 
@@ -341,7 +393,7 @@ const STRINGS = {
     driveEmpty: 'Chưa có bài Google Drive nào.',
     createPl: '+ Tạo Playlist mới', plHint: 'Tên playlist mới...', songs: 'bài hát', playAll: 'Phát tất cả',
     greeting: 'Xin chào', guest: 'Người yêu nhạc', nameLabel: 'Tên hiển thị của bạn', saveName: 'Lưu tên',
-    langLabel: 'Ngôn ngữ ứng dụng', stats: 'Thống kê Starmusic',
+    langLabel: 'Ngôn ngữ ứng dụng', themeLabel: 'Phông màu giao diện', stats: 'Thống kê Moon Tune',
     playingTab: 'Đang phát', lyricsTab: 'Lời bài hát', loadingLyrics: 'Đang tìm lời bài hát...',
     noLyrics: 'Chưa tìm thấy lời cho bài hát này.'
   },
@@ -357,15 +409,43 @@ const STRINGS = {
     driveEmpty: 'No Google Drive tracks yet.',
     createPl: '+ Create Playlist', plHint: 'New playlist name...', songs: 'songs', playAll: 'Play All',
     greeting: 'Hi', guest: 'Music Lover', nameLabel: 'Your Display Name', saveName: 'Save Name',
-    langLabel: 'App Language', stats: 'Starmusic Stats',
+    langLabel: 'App Language', themeLabel: 'App Theme & Colors', stats: 'Moon Tune Stats',
     playingTab: 'Playing', lyricsTab: 'Lyrics', loadingLyrics: 'Finding lyrics...',
     noLyrics: 'No lyrics found for this track.'
+  }
+};
+
+const THEMES = {
+  modern: {
+    id: 'modern', vi: 'Hiện đại & Sôi động', en: 'Modern Vibrant', descVi: 'Đen than • Xanh lá Neon', descEn: 'Neutral Black • Neon Green',
+    bg: '#121212', surface: '#1e1e1e', elevated: '#282828', chip: '#2a2a2a',
+    green: '#1db954', amber: '#00e5ff', text: '#ffffff', muted: '#b3b3b3', border: '#333333', onAccent: '#000000',
+    modalBg: 'linear-gradient(180deg, #163a24 0%, #18241c 45%, #121212 100%)'
+  },
+  midnight: {
+    id: 'midnight', vi: 'Đêm & Thư giãn', en: 'Deep Midnight', descVi: 'Xanh đêm sâu • Tím & Hổ phách', descEn: 'Deep Midnight • Violet & Amber',
+    bg: '#0f172a', surface: '#1e293b', elevated: '#273549', chip: '#283548',
+    green: '#8b5cf6', amber: '#f59e0b', text: '#f8fafc', muted: '#94a3b8', border: '#334155', onAccent: '#ffffff',
+    modalBg: 'linear-gradient(180deg, #2b1d54 0%, #1a233a 45%, #0f172a 100%)'
+  },
+  hifi: {
+    id: 'hifi', vi: 'Sang trọng & Hi-Fi', en: 'Audiophile Hi-Fi', descVi: 'Đen Obsidian • Đỏ Ruby & Vàng Gold', descEn: 'Obsidian • Ruby Red & Gold',
+    bg: '#09090b', surface: '#18181b', elevated: '#27272a', chip: '#27272a',
+    green: '#fa243c', amber: '#eab308', text: '#fafafa', muted: '#a1a1aa', border: '#2f2f35', onAccent: '#ffffff',
+    modalBg: 'linear-gradient(180deg, #42101a 0%, #1d1114 45%, #09090b 100%)'
+  },
+  light: {
+    id: 'light', vi: 'Tối giản Sáng', en: 'Minimal Light', descVi: 'Trắng tinh • Hồng San hô', descEn: 'Pure White • Coral Pink',
+    bg: '#ffffff', surface: '#f4f4f5', elevated: '#e4e4e7', chip: '#e4e4e7',
+    green: '#ff2d55', amber: '#ff2d55', text: '#09090b', muted: '#71717a', border: '#d4d4d8', onAccent: '#ffffff',
+    modalBg: 'linear-gradient(180deg, #ffe4ea 0%, #f8f8fa 45%, #ffffff 100%)'
   }
 };
 
 const state = {
   tab: 0,
   lang: localStorage.getItem('sm_lang') || 'vi',
+  themeId: localStorage.getItem('mt_theme') || 'midnight',
   userName: localStorage.getItem('sm_user') || '',
   localTracks: [],
   onlineTracks: [],
@@ -446,12 +526,75 @@ function switchTab(idx) {
   if (idx === 1 && state.onlineTracks.length === 0) loadTrending();
 }
 
+function applyTheme(id, notify = false) {
+  const th = THEMES[id] || THEMES.midnight;
+  state.themeId = th.id;
+  localStorage.setItem('mt_theme', th.id);
+  const r = document.documentElement.style;
+  r.setProperty('--bg', th.bg);
+  r.setProperty('--surface', th.surface);
+  r.setProperty('--elevated', th.elevated);
+  r.setProperty('--chip', th.chip);
+  r.setProperty('--green', th.green);
+  r.setProperty('--amber', th.amber);
+  r.setProperty('--avatar', th.amber);
+  r.setProperty('--text', th.text);
+  r.setProperty('--muted', th.muted);
+  r.setProperty('--border', th.border);
+  r.setProperty('--on-accent', th.onAccent);
+  r.setProperty('--modal-bg', th.modalBg);
+  if (notify) {
+    renderMain();
+    toast(state.lang === 'en' ? `Theme: ${th.en}` : `Đã đổi giao diện: ${th.vi}`);
+  }
+}
+
 function toggleLanguage() {
   state.lang = state.lang === 'vi' ? 'en' : 'vi';
   localStorage.setItem('sm_lang', state.lang);
   updateChrome();
   renderMain();
   toast(state.lang === 'en' ? 'Switched to English' : 'Đã chuyển sang Tiếng Việt');
+}
+
+let pendingDesktopUpdate = null;
+
+async function checkDesktopUpdate(silent = false) {
+  if (!(window.pywebview && window.pywebview.api && window.pywebview.api.check_for_update)) {
+    if (!silent) toast('Mở bằng MoonTune.exe để kiểm tra cập nhật tự động!');
+    return;
+  }
+  if (!silent) toast('⏳ Đang kiểm tra bản cập nhật...');
+  const res = await window.pywebview.api.check_for_update();
+  if (!res || !res.ok) {
+    if (!silent) toast('Không kiểm tra được cập nhật (hãy đảm bảo repo GitHub đang Public)');
+    return;
+  }
+  if (res.hasUpdate) {
+    pendingDesktopUpdate = res;
+    const banner = document.getElementById('updateBanner');
+    const txt = document.getElementById('updateBannerText');
+    if (txt) txt.textContent = state.lang === 'en'
+      ? `✨ New update available: Moon Tune v${res.latestVersion}`
+      : `✨ Đã có bản mới: Moon Tune v${res.latestVersion} — bấm cập nhật tự động!`;
+    if (banner) banner.style.display = 'flex';
+  } else if (!silent) {
+    toast(state.lang === 'en'
+      ? `Moon Tune v${res.currentVersion} is up to date!`
+      : `Bạn đang dùng Moon Tune v${res.currentVersion} mới nhất!`);
+  }
+}
+
+async function installDesktopUpdate() {
+  if (!pendingDesktopUpdate?.exeUrl) return;
+  const btn = document.getElementById('updateInstallBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang tải...'; }
+  toast('⏳ Đang tải MoonTune mới và tự khởi động lại...');
+  const res = await window.pywebview.api.install_windows_update(pendingDesktopUpdate.exeUrl);
+  if (!res || !res.ok) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Cập nhật ngay'; }
+    toast(res?.error || 'Lỗi khi cập nhật');
+  }
 }
 
 function saveUserName(val) {
@@ -744,15 +887,32 @@ function deleteDriveTrack(id) {
   renderMain();
 }
 
-function movePlaylistTrack(plId, idx, delta) {
+let draggedPlIndex = -1;
+function onPlDragStart(e, idx) {
+  draggedPlIndex = idx;
+  e.dataTransfer.effectAllowed = 'move';
+}
+function onPlDragOver(e) {
+  e.preventDefault();
+  e.currentTarget.classList.add('drag-over');
+}
+function onPlDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over');
+}
+function onPlDrop(e, plId, targetIdx) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  if (draggedPlIndex < 0 || draggedPlIndex === targetIdx) return;
   const pl = state.playlists.find(p => p.id === plId);
   if (!pl) return;
-  const target = idx + delta;
-  if (target < 0 || target >= pl.tracks.length) return;
-  const [item] = pl.tracks.splice(idx, 1);
-  pl.tracks.splice(target, 0, item);
+  const [item] = pl.tracks.splice(draggedPlIndex, 1);
+  pl.tracks.splice(targetIdx, 0, item);
+  draggedPlIndex = -1;
   localStorage.setItem('sm_playlists', JSON.stringify(state.playlists));
   renderMain();
+}
+function onPlDragEnd() {
+  draggedPlIndex = -1;
 }
 
 function removePlaylistTrack(plId, trackId) {
@@ -910,6 +1070,8 @@ function seekFromBar(e) {
 function updatePlayerUI() {
   const track = state.queue[state.currentIndex];
   const mini = document.getElementById('miniPlayer');
+  const edge = document.getElementById('musicEdgeBorder');
+  if (edge) edge.classList.toggle('playing', Boolean(track && !audio.paused));
   if (!track) { mini.style.display = 'none'; return; }
   mini.style.display = 'block';
   document.getElementById('miniTitle').textContent = track.title;
@@ -1151,15 +1313,20 @@ function renderMain(loading = false) {
           </div>
           ${openPl.tracks.length ? `<button class="btn" onclick="playQueue(window._openPlTracks, 0)">▶ ${t('playAll')}</button>` : ''}
         </div>
-        ${openPl.tracks.length ? `<div class="track-list">${openPl.tracks.map((tr, i) => `
-          <div class="track-row ${tr.id === curId ? 'active' : ''}" onclick="playQueue(window._openPlTracks, ${i})">
+        ${openPl.tracks.length ? `<div style="font-size:12px;color:var(--muted);margin:0 0 8px 4px;">Kéo thả bài hát để thay đổi thứ tự phát</div><div class="track-list">${openPl.tracks.map((tr, i) => `
+          <div class="track-row ${tr.id === curId ? 'active' : ''}" draggable="true"
+            ondragstart="onPlDragStart(event, ${i})"
+            ondragover="onPlDragOver(event)"
+            ondragleave="onPlDragLeave(event)"
+            ondrop="onPlDrop(event, '${openPl.id}', ${i})"
+            ondragend="onPlDragEnd()"
+            onclick="playQueue(window._openPlTracks, ${i})">
+            <span class="drag-handle" title="Kéo thả sắp xếp">⠿</span>
             <div class="art">${tr.artwork ? `<img src="${esc(tr.artwork)}">` : '♪'}</div>
             <div class="track-info">
               <div class="track-title">${esc(tr.title)}</div>
               <div class="track-artist">${esc(tr.artist)}</div>
             </div>
-            ${i > 0 ? `<button class="icon-btn" style="color:var(--green);" onclick="event.stopPropagation(); movePlaylistTrack('${openPl.id}', ${i}, -1)" title="Move Up">▲</button>` : ''}
-            ${i < openPl.tracks.length - 1 ? `<button class="icon-btn" style="color:var(--green);" onclick="event.stopPropagation(); movePlaylistTrack('${openPl.id}', ${i}, 1)" title="Move Down">▼</button>` : ''}
             <button class="icon-btn" onclick="event.stopPropagation(); removePlaylistTrack('${openPl.id}', '${tr.id}')" title="Remove">🗑</button>
           </div>
         `).join('')}</div>` : `<div class="empty">Empty playlist</div>`}
@@ -1183,15 +1350,37 @@ function renderMain(loading = false) {
     }
   } else if (state.tab === 4) {
     const dispName = state.userName || t('guest');
-    const initial = (dispName[0] || 'S').toUpperCase();
+    const initial = (dispName[0] || 'M').toUpperCase();
+    const themeCards = Object.values(THEMES).map(th => {
+      const active = state.themeId === th.id;
+      return `
+        <div onclick="applyTheme('${th.id}', true)" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;cursor:pointer;background:${active ? 'rgba(139,92,246,0.16)' : 'var(--elevated)'};border:1px solid ${active ? 'var(--green)' : 'var(--border)'};margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div style="display:flex;gap:4px;">
+              <span style="width:20px;height:20px;border-radius:50%;background:${th.bg};border:1px solid var(--border);display:inline-block;"></span>
+              <span style="width:20px;height:20px;border-radius:50%;background:${th.green};display:inline-block;"></span>
+            </div>
+            <div>
+              <div style="font-weight:700;font-size:14px;color:${active ? 'var(--green)' : 'var(--text)'};">${state.lang === 'en' ? th.en : th.vi}</div>
+              <div style="font-size:12px;color:var(--muted);">${state.lang === 'en' ? th.descEn : th.descVi}</div>
+            </div>
+          </div>
+          ${active ? '<span style="color:var(--green);font-weight:900;">✓</span>' : ''}
+        </div>
+      `;
+    }).join('');
     main.innerHTML = `
       <div class="card" style="display:flex;align-items:center;gap:16px;">
         <div class="avatar-btn" style="width:64px;height:64px;font-size:28px;">${initial}</div>
         <div>
           <div style="color:var(--muted);font-size:13px;">${t('greeting')},</div>
           <div style="font-size:24px;font-weight:800;">${esc(dispName)}</div>
-          <div style="color:var(--green);font-size:12px;font-weight:700;">Starmusic v2.0 • Windows & Android</div>
+          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.1 • Windows & Android</div>
         </div>
+      </div>
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <span style="font-size:14px;font-weight:700;">🔄 ${state.lang === 'en' ? 'Software Updates' : 'Cập nhật phần mềm'}</span>
+        <button class="btn-outline" onclick="checkDesktopUpdate(false)">${state.lang === 'en' ? 'Check for Updates' : 'Kiểm tra cập nhật'}</button>
       </div>
       <div class="card">
         <div class="section-title">👤 ${t('nameLabel')}</div>
@@ -1199,6 +1388,10 @@ function renderMain(loading = false) {
           <input class="input" id="profileNameInput" value="${esc(state.userName)}" placeholder="${t('nameLabel')}" />
           <button class="btn" onclick="saveUserName(document.getElementById('profileNameInput').value)">${t('saveName')}</button>
         </div>
+      </div>
+      <div class="card">
+        <div class="section-title">🎨 ${t('themeLabel')}</div>
+        ${themeCards}
       </div>
       <div class="card">
         <div class="section-title">🌐 ${t('langLabel')}</div>
@@ -1233,6 +1426,7 @@ window.addEventListener('keydown', e => {
   }
 });
 
+applyTheme(state.themeId, false);
 setVolume(Math.round((state.volume ?? 1) * 100));
 updateChrome();
 renderMain();
@@ -1240,6 +1434,7 @@ window.addEventListener('pywebviewready', () => {
   if (state.savedDriveFolder) {
     syncSavedDriveFolder(state.savedDriveFolder, true);
   }
+  checkDesktopUpdate(true);
 });
 </script>
 </body>

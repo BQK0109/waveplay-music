@@ -12,17 +12,37 @@ android {
         applicationId = "com.waveplay.music"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "3.1.0"
+        versionCode = 12
+        versionName = "4.1.0"
 
         vectorDrawables {
             useSupportLibrary = true
         }
     }
 
+    signingConfigs {
+        create("moontune") {
+            val ks = file("moontune.jks")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "moontune_store_pass"
+                keyAlias = "moontune"
+                keyPassword = "moontune_store_pass"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (file("moontune.jks").exists()) {
+                signingConfig = signingConfigs.getByName("moontune")
+            }
+        }
         release {
             isMinifyEnabled = false
+            if (file("moontune.jks").exists()) {
+                signingConfig = signingConfigs.getByName("moontune")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -41,6 +61,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

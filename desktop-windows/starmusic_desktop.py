@@ -1,7 +1,9 @@
 import html
 import http.cookiejar
+import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -10,6 +12,9 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
+
+APP_VERSION = "4.1.0"
+GITHUB_REPO = "BQK0109/waveplay-music"
 
 AUDIO_EXTS = {"mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "wma"}
 MIME_BY_EXT = {
@@ -197,6 +202,90 @@ class DesktopApi:
     def get_proxy_port(self) -> int:
         return PROXY_PORT
 
+    def get_app_version(self) -> str:
+        return APP_VERSION
+
+    def check_for_update(self) -> dict:
+        try:
+            url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": f"MoonTune/{APP_VERSION} (Windows)",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            tag = (data.get("tag_name") or "").lstrip("vV").strip()
+            if not tag:
+                return {"ok": True, "hasUpdate": False, "currentVersion": APP_VERSION}
+
+            def parse_v(s: str):
+                return [int(re.sub(r"\D", "", p) or 0) for p in s.split(".")]
+
+            l_parts, c_parts = parse_v(tag), parse_v(APP_VERSION)
+            max_len = max(len(l_parts), len(c_parts))
+            l_parts += [0] * (max_len - len(l_parts))
+            c_parts += [0] * (max_len - len(c_parts))
+            if l_parts <= c_parts:
+                return {"ok": True, "hasUpdate": False, "currentVersion": APP_VERSION}
+
+            exe_url = ""
+            for asset in data.get("assets") or []:
+                name = asset.get("name") or ""
+                if name.lower().endswith(".exe"):
+                    exe_url = asset.get("browser_download_url") or ""
+                    break
+            if not exe_url:
+                return {"ok": True, "hasUpdate": False, "currentVersion": APP_VERSION}
+
+            return {
+                "ok": True,
+                "hasUpdate": True,
+                "currentVersion": APP_VERSION,
+                "latestVersion": tag,
+                "notes": (data.get("body") or "").strip(),
+                "exeUrl": exe_url,
+            }
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "currentVersion": APP_VERSION}
+
+    def install_windows_update(self, exe_url: str) -> dict:
+        if not getattr(sys, "frozen", False):
+            return {"ok": False, "error": "Chỉ hỗ trợ tự thay thế khi chạy từ file MoonTune.exe!"}
+        try:
+            current_exe = sys.executable
+            exe_dir = os.path.dirname(current_exe)
+            new_exe = os.path.join(exe_dir, "MoonTune_update_new.exe")
+            req = urllib.request.Request(exe_url, headers={"User-Agent": "MoonTune-Updater/Windows"})
+            with urllib.request.urlopen(req, timeout=60) as resp, open(new_exe, "wb") as out:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+
+            bat_path = os.path.join(tempfile.gettempdir(), "moontune_self_update.bat")
+            bat_content = (
+                "@echo off\r\n"
+                "timeout /t 2 /nobreak >nul\r\n"
+                f'move /y "{new_exe}" "{current_exe}" >nul\r\n'
+                f'start "" "{current_exe}"\r\n'
+                'del "%~f0"\r\n'
+            )
+            with open(bat_path, "w", encoding="utf-8") as bf:
+                bf.write(bat_content)
+
+            subprocess.Popen(
+                ["cmd", "/c", bat_path],
+                creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
+            )
+            threading.Timer(0.4, lambda: os._exit(0)).start()
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def scan_drive_folder(self, folder_url: str) -> dict:
         m = FOLDER_RE.search((folder_url or "").strip())
         if not m:
@@ -305,7 +394,7 @@ def main() -> None:
     PROXY_PORT = start_proxy_server()
     html_file = resource_path("index.html")
     webview.create_window(
-        title="Starmusic",
+        title="Moon Tune",
         url=html_file,
         js_api=DesktopApi(),
         width=1120,

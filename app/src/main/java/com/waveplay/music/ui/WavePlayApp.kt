@@ -5,8 +5,17 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +54,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
@@ -57,6 +67,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NorthWest
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -113,11 +124,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -127,12 +148,16 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import com.waveplay.music.BuildConfig
+import com.waveplay.music.data.AppUpdateInfo
 import com.waveplay.music.data.CloudLinkHelper
 import com.waveplay.music.data.SearchSuggestion
 import com.waveplay.music.model.Playlist
 import com.waveplay.music.model.Track
+import com.waveplay.music.ui.theme.ALL_APP_THEMES
 import com.waveplay.music.ui.theme.AccentAmber
 import com.waveplay.music.ui.theme.AccentViolet
+import com.waveplay.music.ui.theme.LocalAppPalette
 import com.waveplay.music.ui.theme.MidnightSurface
 import com.waveplay.music.ui.theme.SpotifyAvatarBlue
 import com.waveplay.music.ui.theme.SpotifyBlack
@@ -173,6 +198,7 @@ private val QUICK_ONLINE_TOPICS_EN = listOf(
 fun WavePlayApp(viewModel: MusicViewModel) {
     val state by viewModel.uiState.collectAsState()
     val eqState by viewModel.eqState.collectAsState()
+    val p = LocalAppPalette.current
     val s = remember(state.language) { stringsFor(state.language) }
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -256,11 +282,12 @@ fun WavePlayApp(viewModel: MusicViewModel) {
     }
 
     val userInitial = remember(state.userName) {
-        state.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "S"
+        state.userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "M"
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
-        containerColor = SpotifyBlack,
+        containerColor = p.bg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             SpotifyStyleTopHeader(
@@ -282,8 +309,8 @@ fun WavePlayApp(viewModel: MusicViewModel) {
             if (selectedTab == 3 && openPlaylist == null) {
                 ExtendedFloatingActionButton(
                     onClick = { showCreatePlaylistDialog = true },
-                    containerColor = SpotifyGreen,
-                    contentColor = Color.White,
+                    containerColor = p.accent,
+                    contentColor = p.onAccent,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text(s.createPlaylist, fontWeight = FontWeight.Bold) }
                 )
@@ -293,7 +320,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SpotifyBlack)
+                    .background(p.bg)
                     .navigationBarsPadding()
             ) {
                 state.currentTrack?.let { current ->
@@ -309,14 +336,14 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 }
 
                 NavigationBar(
-                    containerColor = SpotifyBlack,
+                    containerColor = p.bg,
                     tonalElevation = 0.dp
                 ) {
                     val navItemColors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = SpotifyGreen,
-                        selectedTextColor = SpotifyGreen,
-                        unselectedIconColor = SpotifyTextMuted,
-                        unselectedTextColor = SpotifyTextMuted,
+                        selectedIconColor = p.accent,
+                        selectedTextColor = p.accent,
+                        unselectedIconColor = p.textSecondary,
+                        unselectedTextColor = p.textSecondary,
                         indicatorColor = Color.Transparent
                     )
 
@@ -790,16 +817,20 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                 }
 
                 4 -> {
-                    // ===== TAB 4: USER PROFILE & LANGUAGE =====
+                    // ===== TAB 4: USER PROFILE, THEME & LANGUAGE =====
                     ProfileSettingsSection(
                         s = s,
                         userName = state.userName,
                         language = state.language,
+                        themeId = state.themeId,
                         localCount = state.localTracks.size,
                         driveCount = state.onlineTracks.size,
                         playlistCount = state.playlists.size,
+                        isCheckingUpdate = state.isCheckingUpdate,
                         onSaveName = { viewModel.updateUserName(it) },
-                        onSelectLanguage = { viewModel.setLanguage(it) }
+                        onSelectLanguage = { viewModel.setLanguage(it) },
+                        onSelectTheme = { viewModel.setTheme(it) },
+                        onCheckUpdate = { viewModel.checkForUpdates(silent = false) }
                     )
                 }
             }
@@ -921,6 +952,17 @@ fun WavePlayApp(viewModel: MusicViewModel) {
         )
     }
 
+    state.availableUpdate?.let { update ->
+        UpdateAvailableDialog(
+            language = state.language,
+            update = update,
+            isDownloading = state.isDownloadingUpdate,
+            progress = state.updateDownloadProgress,
+            onDismiss = { viewModel.dismissUpdateDialog() },
+            onInstallNow = { viewModel.downloadAndInstallUpdate() }
+        )
+    }
+
     if (showFullPlayer && state.currentTrack != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -929,26 +971,97 @@ fun WavePlayApp(viewModel: MusicViewModel) {
             containerColor = SpotifyBlack,
             dragHandle = null
         ) {
-            FullPlayerContent(
-                s = s,
-                state = state,
-                isFavorite = state.currentTrack?.let { viewModel.isTrackFavorite(it.id) } == true,
-                onCollapse = { showFullPlayer = false },
-                onToggleFavorite = { state.currentTrack?.let { viewModel.toggleFavorite(it) } },
-                onAddCurrentToPlaylist = { state.currentTrack?.let { trackToAddToPlaylist = it } },
-                onOpenEq = { showEqDialog = true },
-                onOpenSleepTimer = { showSleepTimerDialog = true },
-                onSelectQueueIndex = { viewModel.playQueueItemAt(it) },
-                onReloadLyrics = { viewModel.reloadCurrentLyrics() },
-                onTogglePlayPause = { viewModel.togglePlayPause() },
-                onSkipNext = { viewModel.skipNext() },
-                onSkipPrevious = { viewModel.skipPrevious() },
-                onSeekTo = { viewModel.seekTo(it) },
-                onVolumeChange = { viewModel.setAppVolume(it) },
-                onToggleShuffle = { viewModel.toggleShuffle() },
-                onCycleRepeat = { viewModel.cycleRepeatMode() }
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                FullPlayerContent(
+                    s = s,
+                    state = state,
+                    isFavorite = state.currentTrack?.let { viewModel.isTrackFavorite(it.id) } == true,
+                    onCollapse = { showFullPlayer = false },
+                    onToggleFavorite = { state.currentTrack?.let { viewModel.toggleFavorite(it) } },
+                    onAddCurrentToPlaylist = { state.currentTrack?.let { trackToAddToPlaylist = it } },
+                    onOpenEq = { showEqDialog = true },
+                    onOpenSleepTimer = { showSleepTimerDialog = true },
+                    onSelectQueueIndex = { viewModel.playQueueItemAt(it) },
+                    onReloadLyrics = { viewModel.reloadCurrentLyrics() },
+                    onTogglePlayPause = { viewModel.togglePlayPause() },
+                    onSkipNext = { viewModel.skipNext() },
+                    onSkipPrevious = { viewModel.skipPrevious() },
+                    onSeekTo = { viewModel.seekTo(it) },
+                    onVolumeChange = { viewModel.setAppVolume(it) },
+                    onToggleShuffle = { viewModel.toggleShuffle() },
+                    onCycleRepeat = { viewModel.cycleRepeatMode() }
+                )
+                AnimatedMusicEdgeBorder(isPlaying = state.isPlaying)
+            }
         }
+    }
+
+    // Animated color-shifting glowing edge border around screen while playing
+    AnimatedMusicEdgeBorder(isPlaying = state.isPlaying)
+    }
+}
+
+@Composable
+private fun AnimatedMusicEdgeBorder(isPlaying: Boolean) {
+    val alpha by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = tween(durationMillis = 500),
+        label = "edgeBorderAlpha"
+    )
+    if (alpha <= 0.01f) return
+
+    val infiniteTransition = rememberInfiniteTransition(label = "edgeBorderSpin")
+    val angle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "edgeBorderAngle"
+    )
+
+    val gradientColors = remember {
+        intArrayOf(
+            Color(0xFF8B5CF6).toArgb(), // Violet
+            Color(0xFFEC4899).toArgb(), // Neon Pink
+            Color(0xFFF59E0B).toArgb(), // Warm Amber
+            Color(0xFF06B6D4).toArgb(), // Cyan
+            Color(0xFF10B981).toArgb(), // Emerald
+            Color(0xFF8B5CF6).toArgb()  // Loop back to Violet
+        )
+    }
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val strokeOuter = 4.dp.toPx()
+        val strokeGlow = 10.dp.toPx()
+        val radius = 22.dp.toPx()
+
+        val shader = android.graphics.SweepGradient(center.x, center.y, gradientColors, null).apply {
+            val matrix = android.graphics.Matrix()
+            matrix.setRotate(angle, center.x, center.y)
+            setLocalMatrix(matrix)
+        }
+        val brush = ShaderBrush(shader)
+
+        // Soft outer glow flush with screen edges
+        drawRoundRect(
+            brush = brush,
+            topLeft = Offset(strokeGlow / 2f, strokeGlow / 2f),
+            size = Size(size.width - strokeGlow, size.height - strokeGlow),
+            cornerRadius = CornerRadius(radius, radius),
+            style = Stroke(width = strokeGlow),
+            alpha = alpha * 0.28f
+        )
+        // Crisp vibrant neon edge flush with screen edges
+        drawRoundRect(
+            brush = brush,
+            topLeft = Offset(strokeOuter / 2f, strokeOuter / 2f),
+            size = Size(size.width - strokeOuter, size.height - strokeOuter),
+            cornerRadius = CornerRadius(radius, radius),
+            style = Stroke(width = strokeOuter),
+            alpha = alpha * 0.92f
+        )
     }
 }
 
@@ -965,26 +1078,26 @@ private fun SpotifyStyleTopHeader(
     onOpenSleepTimer: () -> Unit,
     onToggleLanguage: () -> Unit
 ) {
+    val p = LocalAppPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SpotifyBlack)
+            .background(p.bg)
             .statusBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // User Avatar Circle in Warm Amber #F59E0B
         Box(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(AccentAmber)
+                .background(p.accentSecondary)
                 .clickable(onClick = onAvatarClick),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = userInitial,
-                color = Color.Black,
+                color = if (p.isLight) Color.White else Color.Black,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp
             )
@@ -1027,13 +1140,13 @@ private fun SpotifyStyleTopHeader(
             }
             item {
                 Surface(
-                    color = SpotifyChipBg,
+                    color = p.chipBg,
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.clickable(onClick = onToggleLanguage)
                 ) {
                     Text(
                         text = if (language == "vi") "VN/EN" else "EN/VN",
-                        color = AccentAmber,
+                        color = p.accent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
@@ -1043,13 +1156,13 @@ private fun SpotifyStyleTopHeader(
         }
 
         IconButton(onClick = onOpenEq, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = AccentViolet)
+            Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = p.accent)
         }
         IconButton(onClick = onOpenSleepTimer, modifier = Modifier.size(36.dp)) {
             Icon(
                 Icons.Default.Bedtime,
                 contentDescription = "Sleep Timer",
-                tint = if (hasSleepTimer) AccentAmber else SpotifyTextMuted
+                tint = if (hasSleepTimer) p.accentSecondary else p.textSecondary
             )
         }
     }
@@ -1061,14 +1174,15 @@ private fun HeaderPill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val p = LocalAppPalette.current
     Surface(
-        color = if (selected) AccentViolet else SpotifyChipBg,
+        color = if (selected) p.accent else p.chipBg,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.clickable(onClick = onClick)
     ) {
         Text(
             text = label,
-            color = Color.White,
+            color = if (selected) p.onAccent else p.textPrimary,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
@@ -1081,15 +1195,20 @@ private fun ProfileSettingsSection(
     s: AppStrings,
     userName: String,
     language: String,
+    themeId: String,
     localCount: Int,
     driveCount: Int,
     playlistCount: Int,
+    isCheckingUpdate: Boolean,
     onSaveName: (String) -> Unit,
-    onSelectLanguage: (String) -> Unit
+    onSelectLanguage: (String) -> Unit,
+    onSelectTheme: (String) -> Unit,
+    onCheckUpdate: () -> Unit
 ) {
+    val p = LocalAppPalette.current
     var nameInput by remember(userName) { mutableStateOf(userName) }
     val displayName = userName.ifBlank { s.guestName }
-    val initial = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "S"
+    val initial = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "M"
 
     Column(
         modifier = Modifier
@@ -1098,9 +1217,8 @@ private fun ProfileSettingsSection(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Profile Header Card
         Card(
-            colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+            colors = CardDefaults.cardColors(containerColor = p.surface),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1114,14 +1232,14 @@ private fun ProfileSettingsSection(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(SpotifyAvatarBlue),
+                        .background(p.accentSecondary),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = initial,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.Black
+                        color = if (p.isLight) Color.White else Color.Black
                     )
                 }
                 Spacer(modifier = Modifier.width(16.dp))
@@ -1129,37 +1247,67 @@ private fun ProfileSettingsSection(
                     Text(
                         text = "${s.greeting},",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = SpotifyTextMuted
+                        color = p.textSecondary
                     )
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = p.textPrimary
                     )
                     Text(
-                        text = "Starmusic v2.0",
+                        text = "Moon Tune v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SpotifyGreen
+                        color = p.accent,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
         }
 
+        // Check for Updates Card
+        OutlinedButton(
+            onClick = onCheckUpdate,
+            enabled = !isCheckingUpdate,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (isCheckingUpdate) {
+                CircularProgressIndicator(
+                    color = p.accent,
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Icon(Icons.Default.Refresh, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (language == "en") {
+                    "Check for Updates (v${BuildConfig.VERSION_NAME})"
+                } else {
+                    "Kiểm tra cập nhật mới (v${BuildConfig.VERSION_NAME})"
+                },
+                color = p.accent,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
         // Display Name Input Card
         Card(
-            colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+            colors = CardDefaults.cardColors(containerColor = p.surface),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Person, contentDescription = null, tint = SpotifyGreen)
+                    Icon(Icons.Default.Person, contentDescription = null, tint = p.accent)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = s.yourNameLabel,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = p.textPrimary
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1177,8 +1325,8 @@ private fun ProfileSettingsSection(
                     enabled = nameInput.trim().isNotEmpty(),
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = SpotifyGreen,
-                        contentColor = Color.Black
+                        containerColor = p.accent,
+                        contentColor = p.onAccent
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1189,20 +1337,99 @@ private fun ProfileSettingsSection(
             }
         }
 
+        // 4-Theme Selector Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = p.surface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Palette, contentDescription = null, tint = p.accent)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = s.themeTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = p.textPrimary
+                    )
+                }
+
+                ALL_APP_THEMES.forEach { theme ->
+                    val selected = theme.id == themeId
+                    Surface(
+                        color = if (selected) p.accent.copy(alpha = 0.16f) else p.elevated,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectTheme(theme.id) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Color swatch preview
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(theme.bg)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(theme.accent)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (language == "en") theme.nameEn else theme.nameVi,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) p.accent else p.textPrimary,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = if (language == "en") theme.descEn else theme.descVi,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = p.textSecondary
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = p.accent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Language Switcher Card (Tiếng Việt / English)
         Card(
-            colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+            colors = CardDefaults.cardColors(containerColor = p.surface),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Language, contentDescription = null, tint = SpotifyGreen)
+                    Icon(Icons.Default.Language, contentDescription = null, tint = p.accent)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = s.languageTitle,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = p.textPrimary
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1227,7 +1454,7 @@ private fun ProfileSettingsSection(
         Text(
             text = s.libraryStatsTitle,
             style = MaterialTheme.typography.titleSmall,
-            color = SpotifyTextMuted,
+            color = p.textSecondary,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
         Row(
@@ -1250,8 +1477,9 @@ private fun LanguageOptionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val p = LocalAppPalette.current
     Surface(
-        color = if (selected) SpotifyGreen else SpotifyChipBg,
+        color = if (selected) p.accent else p.chipBg,
         shape = RoundedCornerShape(24.dp),
         modifier = modifier.clickable(onClick = onClick)
     ) {
@@ -1261,7 +1489,7 @@ private fun LanguageOptionButton(
         ) {
             Text(
                 text = label,
-                color = if (selected) Color.Black else Color.White,
+                color = if (selected) p.onAccent else p.textPrimary,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -1270,8 +1498,9 @@ private fun LanguageOptionButton(
 
 @Composable
 private fun StatCard(title: String, count: Int, modifier: Modifier = Modifier) {
+    val p = LocalAppPalette.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = SpotifySurface),
+        colors = CardDefaults.cardColors(containerColor = p.surface),
         shape = RoundedCornerShape(14.dp),
         modifier = modifier
     ) {
@@ -1285,18 +1514,91 @@ private fun StatCard(title: String, count: Int, modifier: Modifier = Modifier) {
                 text = "$count",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = SpotifyGreen
+                color = p.accent
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
-                color = SpotifyTextMuted,
+                color = p.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
     }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    language: String,
+    update: AppUpdateInfo,
+    isDownloading: Boolean,
+    progress: Int,
+    onDismiss: () -> Unit,
+    onInstallNow: () -> Unit
+) {
+    val p = LocalAppPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.elevated,
+        title = {
+            Text(
+                text = if (language == "en") {
+                    "New Update: Moon Tune v${update.latestVersion}"
+                } else {
+                    "Có bản mới: Moon Tune v${update.latestVersion}"
+                },
+                fontWeight = FontWeight.Bold,
+                color = p.textPrimary
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = update.releaseNotes.ifBlank {
+                        if (language == "en") {
+                            "A newer version of Moon Tune is ready. Update directly without losing your playlists!"
+                        } else {
+                            "Phiên bản Moon Tune mới đã sẵn sàng. Cập nhật trực tiếp không mất Playlist và cài đặt!"
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.textSecondary
+                )
+                if (isDownloading) {
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = p.accent
+                    )
+                    Text(
+                        text = if (language == "en") "Downloading... $progress%" else "Đang tải bản cập nhật... $progress%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.accent
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onInstallNow,
+                enabled = !isDownloading,
+                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
+            ) {
+                Text(
+                    text = if (language == "en") "Update Now" else "Cập nhật ngay",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            if (!isDownloading) {
+                TextButton(onClick = onDismiss) {
+                    Text(if (language == "en") "Later" else "Để sau", color = p.textSecondary)
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -1762,6 +2064,18 @@ private fun PlaylistDetailSection(
                 )
             }
         } else {
+            val density = LocalDensity.current
+            val rowHeightPx = remember(density) { with(density) { 70.dp.toPx() } }
+            var draggingTrackId by remember(playlist.id) { mutableStateOf<String?>(null) }
+            var dragOffsetY by remember(playlist.id) { mutableStateOf(0f) }
+
+            Text(
+                text = "Giữ biểu tượng ≡ ở bên phải và kéo lên/xuống để sắp xếp thứ tự",
+                style = MaterialTheme.typography.labelSmall,
+                color = SpotifyTextMuted,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp)
@@ -1770,16 +2084,104 @@ private fun PlaylistDetailSection(
                     items = playlist.tracks,
                     key = { _, track -> "${playlist.id}_${track.id}" }
                 ) { index, track ->
-                    TrackRow(
-                        track = track,
-                        isCurrent = currentTrackId == track.id,
-                        isPlaying = currentTrackId == track.id && isPlaying,
-                        onClick = { onTrackClick(index) },
-                        onAddToPlaylist = null,
-                        onMoveUp = if (index > 0) ({ onMoveTrack(index, index - 1) }) else null,
-                        onMoveDown = if (index < playlist.tracks.lastIndex) ({ onMoveTrack(index, index + 1) }) else null,
-                        onDelete = { onRemoveTrack(track.id) }
-                    )
+                    val isDragging = draggingTrackId == track.id
+                    Box(
+                        modifier = Modifier
+                            .zIndex(if (isDragging) 10f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragging) dragOffsetY else 0f
+                                scaleX = if (isDragging) 1.02f else 1f
+                                scaleY = if (isDragging) 1.02f else 1f
+                                shadowElevation = if (isDragging) 12f else 0f
+                            }
+                            .background(
+                                if (isDragging) SpotifySurfaceElevated else Color.Transparent,
+                                RoundedCornerShape(12.dp)
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onTrackClick(index) }
+                                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TrackArtwork(
+                                artworkUri = track.artworkUri,
+                                isOnline = track.isOnline,
+                                modifier = Modifier.size(50.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (currentTrackId == track.id) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (currentTrackId == track.id) SpotifyGreen else Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = track.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SpotifyTextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            IconButton(onClick = { onRemoveTrack(track.id) }, modifier = Modifier.size(34.dp)) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = SpotifyTextMuted
+                                )
+                            }
+
+                            // Drag handle (≡) for smooth drag-and-drop reordering
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .pointerInput(track.id, playlist.tracks.size) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggingTrackId = track.id
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragEnd = {
+                                                draggingTrackId = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggingTrackId = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetY += dragAmount.y
+                                                val currentIndex = playlist.tracks.indexOfFirst { it.id == track.id }
+                                                if (currentIndex >= 0) {
+                                                    if (dragOffsetY > rowHeightPx * 0.65f && currentIndex < playlist.tracks.lastIndex) {
+                                                        onMoveTrack(currentIndex, currentIndex + 1)
+                                                        dragOffsetY -= rowHeightPx
+                                                    } else if (dragOffsetY < -rowHeightPx * 0.65f && currentIndex > 0) {
+                                                        onMoveTrack(currentIndex, currentIndex - 1)
+                                                        dragOffsetY += rowHeightPx
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DragHandle,
+                                    contentDescription = "Kéo để sắp xếp",
+                                    tint = if (isDragging) AccentAmber else AccentViolet
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1797,8 +2199,9 @@ private fun TrackRow(
     onMoveDown: (() -> Unit)? = null,
     onDelete: (() -> Unit)?
 ) {
+    val p = LocalAppPalette.current
     val bgColor = if (isCurrent) {
-        SpotifyGreen.copy(alpha = 0.12f)
+        p.accent.copy(alpha = 0.14f)
     } else {
         Color.Transparent
     }
@@ -1824,7 +2227,7 @@ private fun TrackRow(
                 text = track.title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                color = if (isCurrent) SpotifyGreen else Color.White,
+                color = if (isCurrent) p.accent else p.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1834,7 +2237,7 @@ private fun TrackRow(
                     val isFull = track.sourceLabel.equals("Full", ignoreCase = true) ||
                         track.sourceLabel.equals("Drive", ignoreCase = true)
                     Surface(
-                        color = if (isFull) SpotifyGreen.copy(alpha = 0.2f) else SpotifyChipBg,
+                        color = if (isFull) p.accent.copy(alpha = 0.18f) else p.chipBg,
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Text(
@@ -1842,7 +2245,7 @@ private fun TrackRow(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isFull) SpotifyGreen else SpotifyTextMuted,
+                            color = if (isFull) p.accent else p.textSecondary,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
@@ -1851,7 +2254,7 @@ private fun TrackRow(
                 Text(
                     text = track.artist,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SpotifyTextMuted,
+                    color = p.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1961,8 +2364,9 @@ private fun FloatingMiniPlayerBar(
     onSkipNext: () -> Unit,
     onCycleRepeat: () -> Unit
 ) {
+    val p = LocalAppPalette.current
     Surface(
-        color = MidnightSurface,
+        color = p.surface,
         shape = RoundedCornerShape(12.dp),
         tonalElevation = 6.dp,
         modifier = Modifier
@@ -1988,26 +2392,26 @@ private fun FloatingMiniPlayerBar(
                         text = track.title,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = p.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodySmall,
-                        color = SpotifyTextMuted,
+                        color = p.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 IconButton(onClick = onSkipPrevious, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = p.textPrimary)
                 }
 
                 if (state.isBuffering) {
                     CircularProgressIndicator(
-                        color = SpotifyGreen,
+                        color = p.accent,
                         modifier = Modifier
                             .padding(horizontal = 8.dp)
                             .size(22.dp),
@@ -2018,14 +2422,14 @@ private fun FloatingMiniPlayerBar(
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = p.textPrimary,
                             modifier = Modifier.size(28.dp)
                         )
                     }
                 }
 
                 IconButton(onClick = onSkipNext, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.SkipNext, contentDescription = null, tint = p.textPrimary)
                 }
 
                 IconButton(onClick = onCycleRepeat, modifier = Modifier.size(36.dp)) {
@@ -2037,7 +2441,7 @@ private fun FloatingMiniPlayerBar(
                     Icon(
                         imageVector = repeatIcon,
                         contentDescription = null,
-                        tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) SpotifyGreen else SpotifyTextMuted
+                        tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) p.accent else p.textSecondary
                     )
                 }
             }
@@ -2052,8 +2456,8 @@ private fun FloatingMiniPlayerBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.5.dp),
-                color = SpotifyGreen,
-                trackColor = Color.White.copy(alpha = 0.15f)
+                color = p.accent,
+                trackColor = p.textSecondary.copy(alpha = 0.2f)
             )
         }
     }
@@ -2079,12 +2483,13 @@ private fun FullPlayerContent(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit
 ) {
+    val p = LocalAppPalette.current
     val track = state.currentTrack ?: return
     var sliderDragPosition by remember(track.id) { mutableStateOf<Float?>(null) }
     var playerTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Playing, 1 = Lyrics, 2 = Queue
 
     val bgGradient = Brush.verticalGradient(
-        colors = listOf(Color(0xFF2B1D54), Color(0xFF1A233A), SpotifyBlack)
+        colors = listOf(p.playerGradientTop, p.playerGradientMid, p.bg)
     )
 
     Column(
@@ -2102,11 +2507,11 @@ private fun FullPlayerContent(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onCollapse) {
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Color.White)
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = p.textPrimary)
             }
 
             Surface(
-                color = Color.Black.copy(alpha = 0.35f),
+                color = p.surface.copy(alpha = 0.75f),
                 shape = RoundedCornerShape(24.dp)
             ) {
                 Row(modifier = Modifier.padding(3.dp)) {
@@ -2132,7 +2537,7 @@ private fun FullPlayerContent(
                 Icon(
                     imageVector = Icons.Default.PlaylistAdd,
                     contentDescription = s.addToPlaylist,
-                    tint = AccentViolet
+                    tint = p.accent
                 )
             }
         }
@@ -2168,7 +2573,7 @@ private fun FullPlayerContent(
                                 text = track.title,
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = p.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -2176,26 +2581,26 @@ private fun FullPlayerContent(
                             Text(
                                 text = track.artist,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SpotifyTextMuted,
+                                color = p.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         IconButton(onClick = onOpenEq) {
-                            Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = AccentViolet)
+                            Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = p.accent)
                         }
                         IconButton(onClick = onOpenSleepTimer) {
                             Icon(
                                 Icons.Default.Bedtime,
                                 contentDescription = "Sleep Timer",
-                                tint = if (state.sleepTimerRemainingSec != null) AccentAmber else SpotifyTextMuted
+                                tint = if (state.sleepTimerRemainingSec != null) p.accentSecondary else p.textSecondary
                             )
                         }
                         IconButton(onClick = onToggleFavorite) {
                             Icon(
                                 imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = null,
-                                tint = if (isFavorite) AccentAmber else Color.White,
+                                tint = if (isFavorite) p.accent else p.textPrimary,
                                 modifier = Modifier.size(26.dp)
                             )
                         }
@@ -2283,20 +2688,20 @@ private fun FullPlayerContent(
                 Icon(
                     imageVector = Icons.Default.SkipPrevious,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = p.textPrimary,
                     modifier = Modifier.size(38.dp)
                 )
             }
 
             Surface(
                 shape = CircleShape,
-                color = AccentViolet,
+                color = p.accent,
                 modifier = Modifier.size(64.dp)
             ) {
                 IconButton(onClick = onTogglePlayPause, modifier = Modifier.fillMaxSize()) {
                     if (state.isBuffering) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = p.onAccent,
                             modifier = Modifier.size(28.dp),
                             strokeWidth = 3.dp
                         )
@@ -2304,7 +2709,7 @@ private fun FullPlayerContent(
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = p.onAccent,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -2315,7 +2720,7 @@ private fun FullPlayerContent(
                 Icon(
                     imageVector = Icons.Default.SkipNext,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = p.textPrimary,
                     modifier = Modifier.size(38.dp)
                 )
             }
@@ -2416,8 +2821,9 @@ private fun PlayerPagePill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val p = LocalAppPalette.current
     Surface(
-        color = if (selected) SpotifyGreen else Color.Transparent,
+        color = if (selected) p.accent else Color.Transparent,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.clickable(onClick = onClick)
     ) {
@@ -2425,7 +2831,7 @@ private fun PlayerPagePill(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+            color = if (selected) p.onAccent else p.textSecondary,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }

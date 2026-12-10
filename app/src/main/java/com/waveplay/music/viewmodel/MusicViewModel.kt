@@ -11,6 +11,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.waveplay.music.BuildConfig
+import com.waveplay.music.data.AppUpdateInfo
 import com.waveplay.music.data.AudiusRepository
 import com.waveplay.music.data.CloudLinkHelper
 import com.waveplay.music.data.ItunesRepository
@@ -22,6 +24,7 @@ import com.waveplay.music.data.PodcastRepository
 import com.waveplay.music.data.PodcastShow
 import com.waveplay.music.data.RadioRepository
 import com.waveplay.music.data.SearchSuggestion
+import com.waveplay.music.data.UpdateRepository
 import com.waveplay.music.data.UserPreferencesRepository
 import com.waveplay.music.model.LyricsResult
 import com.waveplay.music.model.Playlist
@@ -44,6 +47,7 @@ import java.util.UUID
 data class PlayerUiState(
     val userName: String = "",
     val language: String = "vi",
+    val themeId: String = "midnight",
     val savedDriveFolderUrl: String = "",
     val localTracks: List<Track> = emptyList(),
     val onlineTracks: List<Track> = emptyList(),
@@ -58,6 +62,10 @@ data class PlayerUiState(
     val isLoadingPodcasts: Boolean = false,
     val queueTracks: List<Track> = emptyList(),
     val sleepTimerRemainingSec: Int? = null,
+    val availableUpdate: AppUpdateInfo? = null,
+    val isCheckingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Int = 0,
     val playlists: List<Playlist> = emptyList(),
     val searchSuggestions: List<SearchSuggestion> = emptyList(),
     val isLoadingSuggestions: Boolean = false,
@@ -94,6 +102,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val lyricsRepo = LyricsRepository()
     private val playlistRepo = PlaylistRepository(application)
     private val userPrefsRepo = UserPreferencesRepository(application)
+    private val updateRepo = UpdateRepository()
 
     val eqState: StateFlow<EqState> = AudioEffectsManager.state
 
@@ -155,6 +164,88 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (savedFolder.isNotBlank()) {
             syncGoogleDriveFolder(savedFolder, silent = true)
         }
+        checkForUpdates(silent = true)
+    }
+
+    // ===== AUTO UPDATE (GITHUB RELEASES) =====
+    fun checkForUpdates(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) _uiState.update { it.copy(isCheckingUpdate = true) }
+            val result = updateRepo.checkForUpdate(BuildConfig.VERSION_NAME)
+            result.fold(
+                onSuccess = { updateInfo ->
+                    if (updateInfo != null) {
+                        _uiState.update {
+                            it.copy(
+                                availableUpdate = updateInfo,
+                                isCheckingUpdate = false
+                            )
+                        }
+                    } else {
+                        val msg = if (silent) {
+                            null
+                        } else if (_uiState.value.language == "en") {
+                            "Moon Tune v${BuildConfig.VERSION_NAME} is up to date!"
+                        } else {
+                            "Bạn đang dùng phiên bản Moon Tune v${BuildConfig.VERSION_NAME} mới nhất!"
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isCheckingUpdate = false,
+                                infoMessage = msg ?: it.infoMessage
+                            )
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            errorMessage = if (silent) it.errorMessage else (err.localizedMessage ?: "Không kiểm tra được bản cập nhật")
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (!_uiState.value.isDownloadingUpdate) {
+            _uiState.update { it.copy(availableUpdate = null) }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val update = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.isDownloadingUpdate) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDownloadingUpdate = true, updateDownloadProgress = 0) }
+            val context = getApplication<Application>()
+            val result = updateRepo.downloadApk(context, update.apkDownloadUrl) { pct ->
+                _uiState.update { it.copy(updateDownloadProgress = pct) }
+            }
+            result.fold(
+                onSuccess = { apkFile ->
+                    _uiState.update { it.copy(isDownloadingUpdate = false) }
+                    runCatching {
+                        updateRepo.launchApkInstaller(context, apkFile)
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(errorMessage = "Không mở được trình cài đặt: ${err.localizedMessage}")
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            errorMessage = err.localizedMessage ?: "Lỗi tải bản cập nhật"
+                        )
+                    }
+                }
+            )
+        }
     }
 
     private fun loadUserPrefs() {
@@ -162,9 +253,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 userName = userPrefsRepo.getUserName(),
                 language = userPrefsRepo.getLanguage(),
+                themeId = userPrefsRepo.getThemeId(),
                 savedDriveFolderUrl = userPrefsRepo.getDriveFolderUrl()
             )
         }
+    }
+
+    fun setTheme(themeId: String) {
+        userPrefsRepo.saveThemeId(themeId)
+        val msg = if (_uiState.value.language == "en") "Theme updated!" else "Đã đổi phông màu giao diện!"
+        _uiState.update { it.copy(themeId = themeId, infoMessage = msg) }
     }
 
     fun updateUserName(name: String) {

@@ -1,9 +1,12 @@
-name: Build Starmusic (Android APK + Windows EXE)
+name: Build & Release Moon Tune (Android APK + Windows EXE)
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-android-apk:
@@ -18,19 +21,36 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Ensure persistent signing keystore (for seamless in-place updates)
+        run: |
+          if [ ! -f app/moontune.jks ]; then
+            keytool -genkeypair -v -keystore app/moontune.jks \
+              -storepass moontune_store_pass -keypass moontune_store_pass \
+              -alias moontune -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=MoonTune, OU=App, O=MoonTune, L=VN, ST=VN, C=VN"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app/moontune.jks
+            git commit -m "chore: save persistent Moon Tune signing keystore [skip ci]" || true
+            git push || true
+          fi
+
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Build Moon Tune APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Upload Starmusic Android APK
+      - name: Rename APK for Release
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MoonTune-Android.apk
+
+      - name: Upload Moon Tune Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Starmusic-Android-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MoonTune-Android-APK
+          path: app/build/outputs/apk/debug/MoonTune-Android.apk
           if-no-files-found: error
 
   build-windows-exe:
@@ -48,13 +68,50 @@ jobs:
         working-directory: desktop-windows
         run: pip install -r requirements.txt
 
-      - name: Build Starmusic.exe
+      - name: Build MoonTune-Windows.exe
         working-directory: desktop-windows
-        run: pyinstaller --noconfirm --onefile --windowed --name Starmusic --add-data "index.html;." starmusic_desktop.py
+        run: pyinstaller --noconfirm --onefile --windowed --name MoonTune-Windows --add-data "index.html;." starmusic_desktop.py
 
-      - name: Upload Starmusic Windows EXE
+      - name: Upload Moon Tune Windows EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Starmusic-Windows-EXE
-          path: desktop-windows/dist/Starmusic.exe
+          name: MoonTune-Windows-EXE
+          path: desktop-windows/dist/MoonTune-Windows.exe
           if-no-files-found: error
+
+  publish-release:
+    needs: [build-android-apk, build-windows-exe]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: MoonTune-Android-APK
+          path: release-assets
+
+      - name: Download Windows EXE
+        uses: actions/download-artifact@v4
+        with:
+          name: MoonTune-Windows-EXE
+          path: release-assets
+
+      - name: Read app version
+        id: ver
+        run: |
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Moon Tune v${{ steps.ver.outputs.version }}
+          body: |
+            Bản phát hành mới nhất của **Moon Tune v${{ steps.ver.outputs.version }}** (Android APK & Windows EXE).
+            Cài đè trực tiếp không mất Playlist và cài đặt!
+          files: |
+            release-assets/MoonTune-Android.apk
+            release-assets/MoonTune-Windows.exe

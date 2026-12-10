@@ -114,6 +114,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -121,6 +123,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -830,6 +833,9 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         userName = state.userName,
                         language = state.language,
                         themeId = state.themeId,
+                        edgeLightEnabled = state.edgeLightEnabled,
+                        edgeLightSpeed = state.edgeLightSpeed,
+                        edgeLightThickness = state.edgeLightThickness,
                         localCount = state.localTracks.size,
                         driveCount = state.onlineTracks.size,
                         playlistCount = state.playlists.size,
@@ -837,6 +843,9 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         onSaveName = { viewModel.updateUserName(it) },
                         onSelectLanguage = { viewModel.setLanguage(it) },
                         onSelectTheme = { viewModel.setTheme(it) },
+                        onEdgeLightEnabledChange = { viewModel.setEdgeLightEnabled(it) },
+                        onEdgeLightSpeedChange = { viewModel.setEdgeLightSpeed(it) },
+                        onEdgeLightThicknessChange = { viewModel.setEdgeLightThickness(it) },
                         onCheckUpdate = { viewModel.checkForUpdates(silent = false) }
                     )
                 }
@@ -1003,7 +1012,9 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                     onCycleRepeat = { viewModel.cycleRepeatMode() }
                 )
                 AnimatedMusicEdgeBorder(
-                    isPlaying = state.isPlaying,
+                    isPlaying = state.isPlaying && state.edgeLightEnabled,
+                    speedMultiplier = state.edgeLightSpeed,
+                    thicknessDp = state.edgeLightThickness,
                     modifier = Modifier.matchParentSize()
                 )
             }
@@ -1012,7 +1023,9 @@ fun WavePlayApp(viewModel: MusicViewModel) {
 
     // Single glowing comet beam running around screen edge in active theme color while playing
     AnimatedMusicEdgeBorder(
-        isPlaying = state.isPlaying,
+        isPlaying = state.isPlaying && state.edgeLightEnabled,
+        speedMultiplier = state.edgeLightSpeed,
+        thicknessDp = state.edgeLightThickness,
         modifier = Modifier.matchParentSize()
     )
     }
@@ -1021,6 +1034,8 @@ fun WavePlayApp(viewModel: MusicViewModel) {
 @Composable
 private fun AnimatedMusicEdgeBorder(
     isPlaying: Boolean,
+    speedMultiplier: Float,
+    thicknessDp: Float,
     modifier: Modifier = Modifier
 ) {
     val p = LocalAppPalette.current
@@ -1031,61 +1046,63 @@ private fun AnimatedMusicEdgeBorder(
     )
     if (alpha <= 0.01f) return
 
-    val infiniteTransition = rememberInfiniteTransition(label = "edgeBorderSpin")
-    val angle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "edgeBorderAngle"
-    )
+    val durationMs = (3600f / speedMultiplier.coerceIn(0.5f, 2.5f)).toInt().coerceIn(900, 8000)
 
-    val beamColors = remember(p.id) {
-        intArrayOf(
-            Color.Transparent.toArgb(),
-            Color.Transparent.toArgb(),
-            p.accent.copy(alpha = 0.25f).toArgb(),
-            p.accent.toArgb(),
-            p.accentSecondary.toArgb(),
-            Color.Transparent.toArgb()
+    key(durationMs) {
+        val infiniteTransition = rememberInfiniteTransition(label = "edgeBorderSpin")
+        val angle by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = durationMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "edgeBorderAngle"
         )
-    }
-    val beamStops = remember {
-        floatArrayOf(0f, 0.72f, 0.84f, 0.94f, 0.985f, 1f)
-    }
 
-    Canvas(modifier = modifier) {
-        val strokeOuter = 3.5.dp.toPx()
-        val strokeGlow = 9.dp.toPx()
-        val radius = 20.dp.toPx()
-
-        val shader = android.graphics.SweepGradient(center.x, center.y, beamColors, beamStops).apply {
-            val matrix = android.graphics.Matrix()
-            matrix.setRotate(angle, center.x, center.y)
-            setLocalMatrix(matrix)
+        val beamColors = remember(p.id) {
+            intArrayOf(
+                Color.Transparent.toArgb(),
+                Color.Transparent.toArgb(),
+                p.accent.copy(alpha = 0.25f).toArgb(),
+                p.accent.toArgb(),
+                p.accentSecondary.toArgb(),
+                Color.Transparent.toArgb()
+            )
         }
-        val brush = ShaderBrush(shader)
+        val beamStops = remember {
+            floatArrayOf(0f, 0.72f, 0.84f, 0.94f, 0.985f, 1f)
+        }
 
-        // Soft glowing tail
-        drawRoundRect(
-            brush = brush,
-            topLeft = Offset(strokeGlow / 2f, strokeGlow / 2f),
-            size = Size(size.width - strokeGlow, size.height - strokeGlow),
-            cornerRadius = CornerRadius(radius, radius),
-            style = Stroke(width = strokeGlow),
-            alpha = alpha * 0.35f
-        )
-        // Single crisp theme-colored comet beam
-        drawRoundRect(
-            brush = brush,
-            topLeft = Offset(strokeOuter / 2f, strokeOuter / 2f),
-            size = Size(size.width - strokeOuter, size.height - strokeOuter),
-            cornerRadius = CornerRadius(radius, radius),
-            style = Stroke(width = strokeOuter),
-            alpha = alpha * 0.95f
-        )
+        Canvas(modifier = modifier) {
+            val strokeOuter = thicknessDp.coerceIn(2f, 8f).dp.toPx()
+            val strokeGlow = (thicknessDp.coerceIn(2f, 8f) * 2.4f).dp.toPx()
+            val radius = 20.dp.toPx()
+
+            val shader = android.graphics.SweepGradient(center.x, center.y, beamColors, beamStops).apply {
+                val matrix = android.graphics.Matrix()
+                matrix.setRotate(angle, center.x, center.y)
+                setLocalMatrix(matrix)
+            }
+            val brush = ShaderBrush(shader)
+
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset(strokeGlow / 2f, strokeGlow / 2f),
+                size = Size(size.width - strokeGlow, size.height - strokeGlow),
+                cornerRadius = CornerRadius(radius, radius),
+                style = Stroke(width = strokeGlow),
+                alpha = alpha * 0.35f
+            )
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset(strokeOuter / 2f, strokeOuter / 2f),
+                size = Size(size.width - strokeOuter, size.height - strokeOuter),
+                cornerRadius = CornerRadius(radius, radius),
+                style = Stroke(width = strokeOuter),
+                alpha = alpha * 0.95f
+            )
+        }
     }
 }
 
@@ -1220,6 +1237,9 @@ private fun ProfileSettingsSection(
     userName: String,
     language: String,
     themeId: String,
+    edgeLightEnabled: Boolean,
+    edgeLightSpeed: Float,
+    edgeLightThickness: Float,
     localCount: Int,
     driveCount: Int,
     playlistCount: Int,
@@ -1227,6 +1247,9 @@ private fun ProfileSettingsSection(
     onSaveName: (String) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onSelectTheme: (String) -> Unit,
+    onEdgeLightEnabledChange: (Boolean) -> Unit,
+    onEdgeLightSpeedChange: (Float) -> Unit,
+    onEdgeLightThicknessChange: (Float) -> Unit,
     onCheckUpdate: () -> Unit
 ) {
     val p = LocalAppPalette.current
@@ -1435,6 +1458,92 @@ private fun ProfileSettingsSection(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Comet Edge Light Customization Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = p.surface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = p.accent)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (language == "en") "Comet Edge Light" else "Viền ánh sáng sao băng",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = p.textPrimary
+                        )
+                    }
+                    Switch(
+                        checked = edgeLightEnabled,
+                        onCheckedChange = onEdgeLightEnabledChange,
+                        colors = SwitchDefaults.colors(checkedTrackColor = p.accent)
+                    )
+                }
+
+                if (edgeLightEnabled) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (language == "en") "Speed" else "Tốc độ chạy",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = p.textSecondary
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%.1fx", edgeLightSpeed),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = p.accent
+                        )
+                    }
+                    Slider(
+                        value = edgeLightSpeed,
+                        onValueChange = onEdgeLightSpeedChange,
+                        valueRange = 0.5f..2.5f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = p.accent,
+                            activeTrackColor = p.accent
+                        )
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (language == "en") "Thickness" else "Độ mỏng / dày viền",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = p.textSecondary
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%.1f dp", edgeLightThickness),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = p.accentSecondary
+                        )
+                    }
+                    Slider(
+                        value = edgeLightThickness,
+                        onValueChange = onEdgeLightThicknessChange,
+                        valueRange = 2f..8f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = p.accentSecondary,
+                            activeTrackColor = p.accentSecondary
+                        )
+                    )
                 }
             }
         }

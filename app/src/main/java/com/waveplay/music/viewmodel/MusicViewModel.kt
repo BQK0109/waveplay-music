@@ -48,6 +48,9 @@ data class PlayerUiState(
     val userName: String = "",
     val language: String = "vi",
     val themeId: String = "midnight",
+    val edgeLightEnabled: Boolean = true,
+    val edgeLightSpeed: Float = 1.0f,
+    val edgeLightThickness: Float = 3.5f,
     val savedDriveFolderUrl: String = "",
     val localTracks: List<Track> = emptyList(),
     val onlineTracks: List<Track> = emptyList(),
@@ -254,9 +257,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 userName = userPrefsRepo.getUserName(),
                 language = userPrefsRepo.getLanguage(),
                 themeId = userPrefsRepo.getThemeId(),
+                edgeLightEnabled = userPrefsRepo.isEdgeLightEnabled(),
+                edgeLightSpeed = userPrefsRepo.getEdgeLightSpeed(),
+                edgeLightThickness = userPrefsRepo.getEdgeLightThickness(),
                 savedDriveFolderUrl = userPrefsRepo.getDriveFolderUrl()
             )
         }
+    }
+
+    fun setEdgeLightEnabled(enabled: Boolean) {
+        userPrefsRepo.saveEdgeLightEnabled(enabled)
+        _uiState.update { it.copy(edgeLightEnabled = enabled) }
+    }
+
+    fun setEdgeLightSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.5f)
+        userPrefsRepo.saveEdgeLightSpeed(clamped)
+        _uiState.update { it.copy(edgeLightSpeed = clamped) }
+    }
+
+    fun setEdgeLightThickness(thicknessDp: Float) {
+        val clamped = thicknessDp.coerceIn(2f, 8f)
+        userPrefsRepo.saveEdgeLightThickness(clamped)
+        _uiState.update { it.copy(edgeLightThickness = clamped) }
     }
 
     fun setTheme(themeId: String) {

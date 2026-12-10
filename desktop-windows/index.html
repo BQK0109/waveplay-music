@@ -460,6 +460,9 @@ const state = {
   tab: 0,
   lang: localStorage.getItem('sm_lang') || 'vi',
   themeId: localStorage.getItem('mt_theme') || 'midnight',
+  edgeEnabled: localStorage.getItem('mt_edge_on') !== '0',
+  edgeSpeed: parseFloat(localStorage.getItem('mt_edge_speed') || '1.0'),
+  edgeThickness: parseFloat(localStorage.getItem('mt_edge_thick') || '4'),
   userName: localStorage.getItem('sm_user') || '',
   localTracks: [],
   onlineTracks: [],
@@ -538,6 +541,40 @@ function switchTab(idx) {
   updateChrome();
   renderMain();
   if (idx === 1 && state.onlineTracks.length === 0) loadTrending();
+}
+
+function applyEdgeLightSettings() {
+  const edge = document.getElementById('musicEdgeBorder');
+  if (!edge) return;
+  const thick = Math.max(2, Math.min(8, Number(state.edgeThickness) || 4));
+  const speed = Math.max(0.5, Math.min(2.5, Number(state.edgeSpeed) || 1.0));
+  edge.style.padding = thick + 'px';
+  edge.style.animationDuration = (3.6 / speed).toFixed(2) + 's';
+  const track = state.queue[state.currentIndex];
+  edge.classList.toggle('playing', Boolean(state.edgeEnabled && track && !audio.paused));
+}
+
+function setEdgeEnabled(on) {
+  state.edgeEnabled = Boolean(on);
+  localStorage.setItem('mt_edge_on', state.edgeEnabled ? '1' : '0');
+  applyEdgeLightSettings();
+  renderMain();
+}
+
+function setEdgeSpeed(val) {
+  state.edgeSpeed = Math.max(0.5, Math.min(2.5, parseFloat(val) || 1.0));
+  localStorage.setItem('mt_edge_speed', String(state.edgeSpeed));
+  applyEdgeLightSettings();
+  const lbl = document.getElementById('edgeSpeedLbl');
+  if (lbl) lbl.textContent = state.edgeSpeed.toFixed(1) + 'x';
+}
+
+function setEdgeThickness(val) {
+  state.edgeThickness = Math.max(2, Math.min(8, parseFloat(val) || 4));
+  localStorage.setItem('mt_edge_thick', String(state.edgeThickness));
+  applyEdgeLightSettings();
+  const lbl = document.getElementById('edgeThickLbl');
+  if (lbl) lbl.textContent = state.edgeThickness.toFixed(1) + ' px';
 }
 
 function applyTheme(id, notify = false) {
@@ -1092,8 +1129,7 @@ function seekFromBar(e) {
 function updatePlayerUI() {
   const track = state.queue[state.currentIndex];
   const mini = document.getElementById('miniPlayer');
-  const edge = document.getElementById('musicEdgeBorder');
-  if (edge) edge.classList.toggle('playing', Boolean(track && !audio.paused));
+  applyEdgeLightSettings();
   if (!track) { mini.style.display = 'none'; return; }
   mini.style.display = 'block';
   document.getElementById('miniTitle').textContent = track.title;
@@ -1411,8 +1447,29 @@ function renderMain(loading = false) {
         <div>
           <div style="color:var(--muted);font-size:13px;">${t('greeting')},</div>
           <div style="font-size:24px;font-weight:800;">${esc(dispName)}</div>
-          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.2 • Windows & Android</div>
+          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.3 • Windows & Android</div>
         </div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <div class="section-title" style="margin:0;">✨ ${state.lang === 'en' ? 'Comet Edge Light' : 'Viền ánh sáng sao băng'}</div>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;">
+            <input type="checkbox" ${state.edgeEnabled ? 'checked' : ''} onchange="setEdgeEnabled(this.checked)" style="accent-color:var(--green);width:16px;height:16px;" />
+            <span>${state.edgeEnabled ? (state.lang === 'en' ? 'On' : 'Bật') : (state.lang === 'en' ? 'Off' : 'Tắt')}</span>
+          </label>
+        </div>
+        ${state.edgeEnabled ? `
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;">
+            <span>${state.lang === 'en' ? 'Speed' : 'Tốc độ chạy'}</span>
+            <span id="edgeSpeedLbl" style="color:var(--green);font-weight:700;">${state.edgeSpeed.toFixed(1)}x</span>
+          </div>
+          <input type="range" class="seek-slider" min="0.5" max="2.5" step="0.1" value="${state.edgeSpeed}" oninput="setEdgeSpeed(this.value)" style="margin-bottom:10px;" />
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;">
+            <span>${state.lang === 'en' ? 'Thickness' : 'Độ mỏng / dày viền'}</span>
+            <span id="edgeThickLbl" style="color:var(--amber);font-weight:700;">${state.edgeThickness.toFixed(1)} px</span>
+          </div>
+          <input type="range" class="seek-slider" min="2" max="8" step="0.5" value="${state.edgeThickness}" oninput="setEdgeThickness(this.value)" style="accent-color:var(--amber);" />
+        ` : ''}
       </div>
       <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
         <span style="font-size:14px;font-weight:700;">🔄 ${state.lang === 'en' ? 'Software Updates' : 'Cập nhật phần mềm'}</span>
@@ -1469,6 +1526,7 @@ window.addEventListener('keydown', e => {
 });
 
 applyTheme(state.themeId, false);
+applyEdgeLightSettings();
 setVolume(Math.round((state.volume ?? 1) * 100));
 updateChrome();
 renderMain();

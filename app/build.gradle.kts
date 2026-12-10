@@ -23,18 +23,22 @@ android {
     signingConfigs {
         create("moontune") {
             val ksPath = System.getenv("KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("KEY_ALIAS") ?: "moontune"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+            if (!ksPath.isNullOrBlank()) {
+                val ksFile = java.io.File(ksPath)
+                if (ksFile.exists()) {
+                    storeFile = ksFile
+                    storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+                    keyAlias = System.getenv("KEY_ALIAS") ?: "moontune"
+                    keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+                }
             }
         }
     }
 
     buildTypes {
-        val hasSecretKeystore = !System.getenv("KEYSTORE_PATH").isNullOrBlank() &&
-            file(System.getenv("KEYSTORE_PATH")).exists()
+        val ksPathEnv = System.getenv("KEYSTORE_PATH")
+        val hasSecretKeystore = !ksPathEnv.isNullOrBlank() && java.io.File(ksPathEnv).exists()
+        println(">>> MoonTune Signing: hasSecretKeystore=$hasSecretKeystore, path=$ksPathEnv")
 
         debug {
             if (hasSecretKeystore) {

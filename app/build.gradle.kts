@@ -12,8 +12,8 @@ android {
         applicationId = "com.waveplay.music"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "4.1.0"
+        versionCode = 13
+        versionName = "4.2.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -22,25 +22,28 @@ android {
 
     signingConfigs {
         create("moontune") {
-            val ks = file("moontune.jks")
-            if (ks.exists()) {
-                storeFile = ks
-                storePassword = "moontune_store_pass"
-                keyAlias = "moontune"
-                keyPassword = "moontune_store_pass"
+            val ksPath = System.getenv("KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("KEY_ALIAS") ?: "moontune"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
             }
         }
     }
 
     buildTypes {
+        val hasSecretKeystore = !System.getenv("KEYSTORE_PATH").isNullOrBlank() &&
+            file(System.getenv("KEYSTORE_PATH")).exists()
+
         debug {
-            if (file("moontune.jks").exists()) {
+            if (hasSecretKeystore) {
                 signingConfig = signingConfigs.getByName("moontune")
             }
         }
         release {
             isMinifyEnabled = false
-            if (file("moontune.jks").exists()) {
+            if (hasSecretKeystore) {
                 signingConfig = signingConfigs.getByName("moontune")
             }
             proguardFiles(

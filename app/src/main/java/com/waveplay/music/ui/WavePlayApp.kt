@@ -1,7 +1,9 @@
 package com.waveplay.music.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +40,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +60,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -119,8 +124,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -968,10 +975,14 @@ fun WavePlayApp(viewModel: MusicViewModel) {
         ModalBottomSheet(
             onDismissRequest = { showFullPlayer = false },
             sheetState = sheetState,
-            containerColor = SpotifyBlack,
+            containerColor = p.bg,
             dragHandle = null
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.92f)
+            ) {
                 FullPlayerContent(
                     s = s,
                     state = state,
@@ -991,21 +1002,31 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                     onToggleShuffle = { viewModel.toggleShuffle() },
                     onCycleRepeat = { viewModel.cycleRepeatMode() }
                 )
-                AnimatedMusicEdgeBorder(isPlaying = state.isPlaying)
+                AnimatedMusicEdgeBorder(
+                    isPlaying = state.isPlaying,
+                    modifier = Modifier.matchParentSize()
+                )
             }
         }
     }
 
-    // Animated color-shifting glowing edge border around screen while playing
-    AnimatedMusicEdgeBorder(isPlaying = state.isPlaying)
+    // Single glowing comet beam running around screen edge in active theme color while playing
+    AnimatedMusicEdgeBorder(
+        isPlaying = state.isPlaying,
+        modifier = Modifier.matchParentSize()
+    )
     }
 }
 
 @Composable
-private fun AnimatedMusicEdgeBorder(isPlaying: Boolean) {
+private fun AnimatedMusicEdgeBorder(
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalAppPalette.current
     val alpha by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(durationMillis = 500),
+        animationSpec = tween(durationMillis = 450),
         label = "edgeBorderAlpha"
     )
     if (alpha <= 0.01f) return
@@ -1015,52 +1036,55 @@ private fun AnimatedMusicEdgeBorder(isPlaying: Boolean) {
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "edgeBorderAngle"
     )
 
-    val gradientColors = remember {
+    val beamColors = remember(p.id) {
         intArrayOf(
-            Color(0xFF8B5CF6).toArgb(), // Violet
-            Color(0xFFEC4899).toArgb(), // Neon Pink
-            Color(0xFFF59E0B).toArgb(), // Warm Amber
-            Color(0xFF06B6D4).toArgb(), // Cyan
-            Color(0xFF10B981).toArgb(), // Emerald
-            Color(0xFF8B5CF6).toArgb()  // Loop back to Violet
+            Color.Transparent.toArgb(),
+            Color.Transparent.toArgb(),
+            p.accent.copy(alpha = 0.25f).toArgb(),
+            p.accent.toArgb(),
+            p.accentSecondary.toArgb(),
+            Color.Transparent.toArgb()
         )
     }
+    val beamStops = remember {
+        floatArrayOf(0f, 0.72f, 0.84f, 0.94f, 0.985f, 1f)
+    }
 
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val strokeOuter = 4.dp.toPx()
-        val strokeGlow = 10.dp.toPx()
-        val radius = 22.dp.toPx()
+    Canvas(modifier = modifier) {
+        val strokeOuter = 3.5.dp.toPx()
+        val strokeGlow = 9.dp.toPx()
+        val radius = 20.dp.toPx()
 
-        val shader = android.graphics.SweepGradient(center.x, center.y, gradientColors, null).apply {
+        val shader = android.graphics.SweepGradient(center.x, center.y, beamColors, beamStops).apply {
             val matrix = android.graphics.Matrix()
             matrix.setRotate(angle, center.x, center.y)
             setLocalMatrix(matrix)
         }
         val brush = ShaderBrush(shader)
 
-        // Soft outer glow flush with screen edges
+        // Soft glowing tail
         drawRoundRect(
             brush = brush,
             topLeft = Offset(strokeGlow / 2f, strokeGlow / 2f),
             size = Size(size.width - strokeGlow, size.height - strokeGlow),
             cornerRadius = CornerRadius(radius, radius),
             style = Stroke(width = strokeGlow),
-            alpha = alpha * 0.28f
+            alpha = alpha * 0.35f
         )
-        // Crisp vibrant neon edge flush with screen edges
+        // Single crisp theme-colored comet beam
         drawRoundRect(
             brush = brush,
             topLeft = Offset(strokeOuter / 2f, strokeOuter / 2f),
             size = Size(size.width - strokeOuter, size.height - strokeOuter),
             cornerRadius = CornerRadius(radius, radius),
             style = Stroke(width = strokeOuter),
-            alpha = alpha * 0.92f
+            alpha = alpha * 0.95f
         )
     }
 }
@@ -1450,6 +1474,12 @@ private fun ProfileSettingsSection(
             }
         }
 
+        // Feedback Email Card
+        FeedbackEmailCard(
+            language = language,
+            userName = displayName
+        )
+
         // Library Stats
         Text(
             text = s.libraryStatsTitle,
@@ -1524,6 +1554,82 @@ private fun StatCard(title: String, count: Int, modifier: Modifier = Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun FeedbackEmailCard(
+    language: String,
+    userName: String
+) {
+    val p = LocalAppPalette.current
+    val context = LocalContext.current
+    var feedbackText by remember { mutableStateOf("") }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = p.surface),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Email, contentDescription = null, tint = p.accent)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (language == "en") "Feedback & Suggestions" else "Góp ý & Báo lỗi",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = p.textPrimary
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (language == "en") {
+                    "Send your feedback directly to starsky.twostepfromhell@gmail.com"
+                } else {
+                    "Gửi góp ý trực tiếp về email: starsky.twostepfromhell@gmail.com"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = p.textSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = feedbackText,
+                onValueChange = { feedbackText = it },
+                placeholder = {
+                    Text(if (language == "en") "Write your suggestion here..." else "Nhập nội dung góp ý của bạn...")
+                },
+                minLines = 2,
+                maxLines = 4,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    val subject = "[Moon Tune v${BuildConfig.VERSION_NAME}] Góp ý từ $userName"
+                    val body = buildString {
+                        append(feedbackText.trim())
+                        append("\n\n---\nMoon Tune v${BuildConfig.VERSION_NAME} (Android)")
+                    }
+                    val mailUri = Uri.parse(
+                        "mailto:starsky.twostepfromhell@gmail.com?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
+                    )
+                    val intent = Intent(Intent.ACTION_SENDTO, mailUri)
+                    runCatching { context.startActivity(intent) }
+                },
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (language == "en") "Send Feedback Email" else "Gửi Email góp ý",
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -2486,7 +2592,8 @@ private fun FullPlayerContent(
     val p = LocalAppPalette.current
     val track = state.currentTrack ?: return
     var sliderDragPosition by remember(track.id) { mutableStateOf<Float?>(null) }
-    var playerTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Playing, 1 = Lyrics, 2 = Queue
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val coroutineScope = rememberCoroutineScope()
 
     val bgGradient = Brush.verticalGradient(
         colors = listOf(p.playerGradientTop, p.playerGradientMid, p.bg)
@@ -2494,8 +2601,7 @@ private fun FullPlayerContent(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.94f)
+            .fillMaxSize()
             .background(bgGradient)
             .navigationBarsPadding()
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -2517,18 +2623,18 @@ private fun FullPlayerContent(
                 Row(modifier = Modifier.padding(3.dp)) {
                     PlayerPagePill(
                         label = s.nowPlayingTab,
-                        selected = playerTab == 0,
-                        onClick = { playerTab = 0 }
+                        selected = pagerState.currentPage == 0,
+                        onClick = { coroutineScope.launch { pagerState.animateScrollToPage(0) } }
                     )
                     PlayerPagePill(
                         label = s.lyricsTab,
-                        selected = playerTab == 1,
-                        onClick = { playerTab = 1 }
+                        selected = pagerState.currentPage == 1,
+                        onClick = { coroutineScope.launch { pagerState.animateScrollToPage(1) } }
                     )
                     PlayerPagePill(
                         label = if (state.language == "en") "Queue" else "Hàng đợi",
-                        selected = playerTab == 2,
-                        onClick = { playerTab = 2 }
+                        selected = pagerState.currentPage == 2,
+                        onClick = { coroutineScope.launch { pagerState.animateScrollToPage(2) } }
                     )
                 }
             }
@@ -2542,94 +2648,115 @@ private fun FullPlayerContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        when (playerTab) {
-            0 -> {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    TrackArtwork(
-                        artworkUri = track.artworkUri,
-                        isOnline = track.isOnline,
-                        modifier = Modifier
-                            .fillMaxWidth(0.76f)
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(20.dp))
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+        // Swipeable HorizontalPager: 0 = Playing, 1 = Lyrics, 2 = Queue
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) { page ->
+            when (page) {
+                0 -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = p.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = track.artist,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = p.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        IconButton(onClick = onOpenEq) {
-                            Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = p.accent)
-                        }
-                        IconButton(onClick = onOpenSleepTimer) {
-                            Icon(
-                                Icons.Default.Bedtime,
-                                contentDescription = "Sleep Timer",
-                                tint = if (state.sleepTimerRemainingSec != null) p.accentSecondary else p.textSecondary
-                            )
-                        }
-                        IconButton(onClick = onToggleFavorite) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = null,
-                                tint = if (isFavorite) p.accent else p.textPrimary,
-                                modifier = Modifier.size(26.dp)
-                            )
+                        TrackArtwork(
+                            artworkUri = track.artworkUri,
+                            isOnline = track.isOnline,
+                            modifier = Modifier
+                                .fillMaxWidth(0.74f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(20.dp))
+                        )
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = p.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = track.artist,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = p.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = onOpenEq) {
+                                Icon(Icons.Default.Equalizer, contentDescription = "EQ", tint = p.accent)
+                            }
+                            IconButton(onClick = onOpenSleepTimer) {
+                                Icon(
+                                    Icons.Default.Bedtime,
+                                    contentDescription = "Sleep Timer",
+                                    tint = if (state.sleepTimerRemainingSec != null) p.accentSecondary else p.textSecondary
+                                )
+                            }
+                            IconButton(onClick = onToggleFavorite) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = null,
+                                    tint = if (isFavorite) p.accent else p.textPrimary,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            1 -> {
-                LyricsPageContent(
-                    s = s,
-                    track = track,
-                    state = state,
-                    onSeekTo = onSeekTo,
-                    onReloadLyrics = onReloadLyrics,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                )
-            }
+                1 -> {
+                    LyricsPageContent(
+                        s = s,
+                        track = track,
+                        state = state,
+                        onSeekTo = onSeekTo,
+                        onReloadLyrics = onReloadLyrics,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
-            else -> {
-                QueuePageContent(
-                    language = state.language,
-                    queueTracks = state.queueTracks,
-                    currentTrackId = track.id,
-                    onSelectIndex = onSelectQueueIndex,
+                else -> {
+                    QueuePageContent(
+                        language = state.language,
+                        queueTracks = state.queueTracks,
+                        currentTrackId = track.id,
+                        onSelectIndex = onSelectQueueIndex,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
+        // 3-dot page indicator below pager
+        Row(
+            modifier = Modifier.padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(3) { dotIndex ->
+                val isSelected = pagerState.currentPage == dotIndex
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .height(7.dp)
+                        .width(if (isSelected) 22.dp else 7.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) p.accent else p.textSecondary.copy(alpha = 0.4f))
+                        .clickable { coroutineScope.launch { pagerState.animateScrollToPage(dotIndex) } }
                 )
             }
         }
@@ -2739,7 +2866,7 @@ private fun FullPlayerContent(
             }
         }
 
-        if (playerTab == 0) {
+        if (pagerState.currentPage == 0) {
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

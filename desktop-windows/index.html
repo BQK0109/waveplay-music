@@ -255,7 +255,7 @@
       pointer-events: none;
       z-index: 9999;
       padding: 4px;
-      background: conic-gradient(from var(--edge-angle), #8b5cf6, #ec4899, #f59e0b, #06b6d4, #10b981, #8b5cf6);
+      background: conic-gradient(from var(--edge-angle), transparent 0deg, transparent 275deg, var(--green) 338deg, var(--amber) 354deg, transparent 360deg);
       -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       -webkit-mask-composite: xor;
       mask-composite: exclude;
@@ -264,8 +264,16 @@
     }
     .music-edge-border.playing {
       opacity: 1;
-      animation: spinEdgeColors 4s linear infinite;
+      animation: spinEdgeColors 3.4s linear infinite;
     }
+    .dots-row {
+      display: flex; justify-content: center; align-items: center; gap: 8px; margin: 6px 0;
+    }
+    .page-dot {
+      height: 7px; width: 7px; border-radius: 99px;
+      background: rgba(148,163,184,0.4); cursor: pointer; transition: all 0.2s;
+    }
+    .page-dot.active { width: 22px; background: var(--green); }
     .track-row.drag-over {
       border-top: 2px solid var(--amber);
       background: rgba(139, 92, 246, 0.16);
@@ -347,11 +355,17 @@
       <div class="switcher">
         <button class="pill active" id="fpTab0" onclick="setFullTab(0)">Đang phát</button>
         <button class="pill" id="fpTab1" onclick="setFullTab(1)">Lời bài hát</button>
+        <button class="pill" id="fpTab2" onclick="setFullTab(2)">Hàng đợi</button>
       </div>
       <button class="icon-btn" style="color:var(--green);" id="fpFavBtn" onclick="toggleCurrentFavorite()">♡</button>
     </div>
 
     <div class="modal-body" id="fullBody"></div>
+    <div class="dots-row">
+      <div class="page-dot active" id="fpDot0" onclick="setFullTab(0)"></div>
+      <div class="page-dot" id="fpDot1" onclick="setFullTab(1)"></div>
+      <div class="page-dot" id="fpDot2" onclick="setFullTab(2)"></div>
+    </div>
 
     <div class="full-controls">
       <input type="range" class="seek-slider" id="fullSlider" min="0" max="100" value="0" oninput="onSliderInput(this.value)" />
@@ -595,6 +609,14 @@ async function installDesktopUpdate() {
     if (btn) { btn.disabled = false; btn.textContent = 'Cập nhật ngay'; }
     toast(res?.error || 'Lỗi khi cập nhật');
   }
+}
+
+function sendFeedbackEmail() {
+  const msg = (document.getElementById('feedbackInput')?.value || '').trim();
+  const user = state.userName || 'Moon Tune User';
+  const subject = encodeURIComponent(`[Moon Tune v4.2.0] Góp ý từ ${user}`);
+  const body = encodeURIComponent(`${msg}\n\n---\nMoon Tune v4.2.0 (Windows)`);
+  window.location.href = `mailto:starsky.twostepfromhell@gmail.com?subject=${subject}&body=${body}`;
 }
 
 function saveUserName(val) {
@@ -1096,8 +1118,12 @@ function openFullPlayer() {
 function closeFullPlayer() { document.getElementById('fullModal').classList.remove('open'); }
 function setFullTab(i) {
   state.fullTab = i;
-  document.getElementById('fpTab0').classList.toggle('active', i === 0);
-  document.getElementById('fpTab1').classList.toggle('active', i === 1);
+  for (let k = 0; k < 3; k++) {
+    const tabEl = document.getElementById('fpTab' + k);
+    const dotEl = document.getElementById('fpDot' + k);
+    if (tabEl) tabEl.classList.toggle('active', i === k);
+    if (dotEl) dotEl.classList.toggle('active', i === k);
+  }
   renderFullBody();
 }
 
@@ -1162,6 +1188,16 @@ function renderFullBody() {
       <h2 style="margin-top:22px;text-align:center;">${esc(track.title)}</h2>
       <p style="color:var(--muted);margin-top:6px;">${esc(track.artist)}</p>
     `;
+  } else if (state.fullTab === 2) {
+    body.innerHTML = `<div class="lyrics-box">${state.queue.map((q, idx) => `
+      <div class="track-row ${idx === state.currentIndex ? 'active' : ''}" onclick="playQueue(state.queue, ${idx})">
+        <span style="width:24px;color:var(--amber);font-weight:700;">${idx + 1}</span>
+        <div class="track-info">
+          <div class="track-title">${esc(q.title)}</div>
+          <div class="track-artist">${esc(q.artist)}</div>
+        </div>
+      </div>
+    `).join('')}</div>`;
   } else {
     if (state.lyrics.loading) {
       body.innerHTML = `<div class="empty">${t('loadingLyrics')}</div>`;
@@ -1375,12 +1411,18 @@ function renderMain(loading = false) {
         <div>
           <div style="color:var(--muted);font-size:13px;">${t('greeting')},</div>
           <div style="font-size:24px;font-weight:800;">${esc(dispName)}</div>
-          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.1 • Windows & Android</div>
+          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.2 • Windows & Android</div>
         </div>
       </div>
       <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
         <span style="font-size:14px;font-weight:700;">🔄 ${state.lang === 'en' ? 'Software Updates' : 'Cập nhật phần mềm'}</span>
         <button class="btn-outline" onclick="checkDesktopUpdate(false)">${state.lang === 'en' ? 'Check for Updates' : 'Kiểm tra cập nhật'}</button>
+      </div>
+      <div class="card">
+        <div class="section-title">✉️ ${state.lang === 'en' ? 'Feedback & Suggestions' : 'Góp ý & Báo lỗi'}</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">starsky.twostepfromhell@gmail.com</div>
+        <textarea class="input" id="feedbackInput" rows="3" style="width:100%;border-radius:12px;resize:vertical;margin-bottom:8px;" placeholder="${state.lang === 'en' ? 'Write your feedback...' : 'Nhập nội dung góp ý của bạn...'}"></textarea>
+        <button class="btn" onclick="sendFeedbackEmail()">${state.lang === 'en' ? 'Send Feedback Email' : 'Gửi Email góp ý'}</button>
       </div>
       <div class="card">
         <div class="section-title">👤 ${t('nameLabel')}</div>

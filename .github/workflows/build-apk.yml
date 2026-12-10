@@ -21,19 +21,22 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Ensure persistent signing keystore (for seamless in-place updates)
+      - name: Decode signing keystore from GitHub Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS_SECRET: ${{ secrets.KEY_ALIAS }}
         run: |
-          if [ ! -f app/moontune.jks ]; then
-            keytool -genkeypair -v -keystore app/moontune.jks \
-              -storepass moontune_store_pass -keypass moontune_store_pass \
-              -alias moontune -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=MoonTune, OU=App, O=MoonTune, L=VN, ST=VN, C=VN"
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add app/moontune.jks
-            git commit -m "chore: save persistent Moon Tune signing keystore [skip ci]" || true
-            git push || true
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "❌ ERROR: Missing GitHub Repository Secret KEYSTORE_BASE64!"
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$RUNNER_TEMP/moontune.jks"
+          ls -lh "$RUNNER_TEMP/moontune.jks"
+          DETECTED_ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/moontune.jks" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep "PrivateKeyEntry" | head -n 1 | cut -d',' -f1)
+          echo "Detected keystore alias: $DETECTED_ALIAS"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/moontune.jks" >> "$GITHUB_ENV"
+          echo "RESOLVED_KEY_ALIAS=${DETECTED_ALIAS:-$KEY_ALIAS_SECRET}" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
@@ -41,6 +44,10 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Moon Tune APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ env.RESOLVED_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleDebug --stacktrace
 
       - name: Rename APK for Release
@@ -111,7 +118,7 @@ jobs:
           name: Moon Tune v${{ steps.ver.outputs.version }}
           body: |
             Bản phát hành mới nhất của **Moon Tune v${{ steps.ver.outputs.version }}** (Android APK & Windows EXE).
-            Cài đè trực tiếp không mất Playlist và cài đặt!
+            Được ký bảo mật bằng GitHub Secrets — cài đè trực tiếp không mất Playlist và cài đặt!
           files: |
             release-assets/MoonTune-Android.apk
             release-assets/MoonTune-Windows.exe

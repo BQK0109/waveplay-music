@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -24,7 +26,7 @@ android {
         create("moontune") {
             val ksPath = System.getenv("KEYSTORE_PATH")
             if (!ksPath.isNullOrBlank()) {
-                val ksFile = java.io.File(ksPath)
+                val ksFile = File(ksPath)
                 if (ksFile.exists()) {
                     storeFile = ksFile
                     storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
@@ -37,7 +39,7 @@ android {
 
     buildTypes {
         val ksPathEnv = System.getenv("KEYSTORE_PATH")
-        val hasSecretKeystore = !ksPathEnv.isNullOrBlank() && java.io.File(ksPathEnv).exists()
+        val hasSecretKeystore = !ksPathEnv.isNullOrBlank() && File(ksPathEnv).exists()
         println(">>> MoonTune Signing: hasSecretKeystore=$hasSecretKeystore, path=$ksPathEnv")
 
         debug {

@@ -19,6 +19,36 @@ data class SearchSuggestion(
 
 class ItunesRepository {
 
+    suspend fun findArtworkUrl(title: String, artist: String): String? = withContext(Dispatchers.IO) {
+        val cleanTitle = title
+            .replace(Regex("""\([^)]*\)"""), " ")
+            .replace(Regex("""\[[^\]]*]"""), " ")
+            .replace(Regex("""(?i)\b(official|lyric|lyrics|video|audio|mv|remix|cover|hd|4k)\b"""), " ")
+            .replace("-", " ")
+            .replace("_", " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        val cleanArtist = artist
+            .takeIf { !it.equals("Google Drive", ignoreCase = true) && !it.equals("Nghệ sĩ không rõ", ignoreCase = true) }
+            ?.replace(Regex("""\([^)]*\)"""), " ")
+            ?.replace(Regex("""(?i)\b(official|lyric|lyrics|video|audio|mv)\b"""), " ")
+            ?.trim()
+            ?: ""
+
+        val query = listOf(cleanTitle, cleanArtist).filter { it.isNotBlank() }.joinToString(" ").trim()
+        if (query.length < 2) return@withContext null
+
+        runCatching {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val url = "https://itunes.apple.com/search?term=$encoded&country=vn&media=music&entity=song&limit=1"
+            val json = httpGet(url)
+            val results = JSONObject(json).optJSONArray("results") ?: return@runCatching null
+            if (results.length() == 0) return@runCatching null
+            val rawArt = results.optJSONObject(0)?.optString("artworkUrl100", "")?.trim().orEmpty()
+            if (rawArt.startsWith("http")) rawArt.replace("100x100bb", "600x600bb") else null
+        }.getOrNull()
+    }
+
     suspend fun searchSongs(query: String, limit: Int = 25): Result<List<Track>> = withContext(Dispatchers.IO) {
         runCatching {
             val encoded = URLEncoder.encode(query.trim(), "UTF-8")

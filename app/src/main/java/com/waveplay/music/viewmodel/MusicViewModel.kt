@@ -167,7 +167,51 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (savedFolder.isNotBlank()) {
             syncGoogleDriveFolder(savedFolder, silent = true)
         }
+        enrichMissingDriveArtwork()
         checkForUpdates(silent = true)
+    }
+
+    private fun enrichMissingDriveArtwork() {
+        viewModelScope.launch {
+            val missing = _uiState.value.onlineTracks.filter { it.artworkUri.isNullOrBlank() }
+            if (missing.isEmpty()) return@launch
+
+            var changed = false
+            val artworkMap = mutableMapOf<String, String>()
+            for (track in missing.take(30)) {
+                val art = itunesRepo.findArtworkUrl(track.title, track.artist)
+                if (!art.isNullOrBlank()) {
+                    artworkMap[track.id] = art
+                    changed = true
+                }
+                delay(120)
+            }
+
+            if (changed) {
+                val updatedOnline = _uiState.value.onlineTracks.map { t ->
+                    artworkMap[t.id]?.let { t.copy(artworkUri = it) } ?: t
+                }
+                onlineRepo.saveOnlineTracks(updatedOnline)
+
+                val updatedPlaylists = _uiState.value.playlists.map { pl ->
+                    pl.copy(tracks = pl.tracks.map { t ->
+                        artworkMap[t.id]?.let { t.copy(artworkUri = it) } ?: t
+                    })
+                }
+                playlistRepo.savePlaylists(updatedPlaylists)
+
+                _uiState.update { state ->
+                    val curUpdated = state.currentTrack?.let { cur ->
+                        artworkMap[cur.id]?.let { cur.copy(artworkUri = it) } ?: cur
+                    }
+                    state.copy(
+                        onlineTracks = updatedOnline,
+                        playlists = updatedPlaylists,
+                        currentTrack = curUpdated
+                    )
+                }
+            }
+        }
     }
 
     // ===== AUTO UPDATE (GITHUB RELEASES) =====
@@ -598,6 +642,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                             isImportingCloud = false,
                             infoMessage = msg ?: it.infoMessage
                         )
+                    }
+                    if (fresh.isNotEmpty()) {
+                        enrichMissingDriveArtwork()
                     }
                 },
                 onFailure = { err ->

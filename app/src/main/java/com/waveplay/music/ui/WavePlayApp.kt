@@ -172,6 +172,7 @@ import com.waveplay.music.ui.theme.ALL_APP_THEMES
 import com.waveplay.music.ui.theme.AccentAmber
 import com.waveplay.music.ui.theme.AccentViolet
 import com.waveplay.music.ui.theme.LocalAppPalette
+import com.waveplay.music.ui.theme.paletteFor
 import com.waveplay.music.ui.theme.MidnightSurface
 import com.waveplay.music.ui.theme.SpotifyAvatarBlue
 import com.waveplay.music.ui.theme.SpotifyBlack

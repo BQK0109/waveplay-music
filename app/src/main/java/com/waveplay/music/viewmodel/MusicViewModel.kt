@@ -2,6 +2,9 @@ package com.waveplay.music.viewmodel
 
 import android.app.Application
 import android.content.ComponentName
+import android.net.Uri
+import java.io.File
+import java.io.FileOutputStream
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -46,6 +49,7 @@ import java.util.UUID
 
 data class PlayerUiState(
     val userName: String = "",
+    val avatarPath: String = "",
     val language: String = "vi",
     val themeId: String = "midnight",
     val edgeLightEnabled: Boolean = true,
@@ -87,6 +91,7 @@ data class PlayerUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val appVolume: Float = 1.0f,
+    val playbackSpeed: Float = 1.0f,
     val searchQuery: String = "",
     val lyricsResult: LyricsResult = LyricsResult(),
     val isLoadingLyrics: Boolean = false,
@@ -299,6 +304,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 userName = userPrefsRepo.getUserName(),
+                avatarPath = userPrefsRepo.getAvatarPath(),
                 language = userPrefsRepo.getLanguage(),
                 themeId = userPrefsRepo.getThemeId(),
                 edgeLightEnabled = userPrefsRepo.isEdgeLightEnabled(),
@@ -306,6 +312,31 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 edgeLightThickness = userPrefsRepo.getEdgeLightThickness(),
                 savedDriveFolderUrl = userPrefsRepo.getDriveFolderUrl()
             )
+        }
+    }
+
+    fun saveUserAvatar(sourceUri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val context = getApplication<Application>()
+                val targetFile = File(context.filesDir, "user_avatar_${System.currentTimeMillis()}.jpg")
+                // Clean up older avatar files
+                context.filesDir.listFiles()?.filter { it.name.startsWith("user_avatar_") }?.forEach { it.delete() }
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    FileOutputStream(targetFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                userPrefsRepo.saveAvatarPath(targetFile.absolutePath)
+                val msg = when (_uiState.value.language) {
+                    "en" -> "Profile picture updated!"
+                    "zh" -> "头像已更新！"
+                    else -> "Đã cập nhật ảnh đại diện!"
+                }
+                _uiState.update { it.copy(avatarPath = targetFile.absolutePath, infoMessage = msg) }
+            }.onFailure {
+                _uiState.update { it.copy(errorMessage = "Không thể lưu ảnh đại diện") }
+            }
         }
     }
 
@@ -344,9 +375,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setLanguage(lang: String) {
-        val safe = if (lang == "en") "en" else "vi"
+        val safe = when (lang) {
+            "en", "zh" -> lang
+            else -> "vi"
+        }
         userPrefsRepo.saveLanguage(safe)
-        val msg = if (safe == "en") "Switched to English" else "Đã chuyển sang Tiếng Việt"
+        val msg = when (safe) {
+            "en" -> "Switched to English"
+            "zh" -> "已切换为简体中文"
+            else -> "Đã chuyển sang Tiếng Việt"
+        }
         _uiState.update { it.copy(language = safe, infoMessage = msg) }
     }
 
@@ -839,6 +877,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val clamped = volume.coerceIn(0f, 1f)
         mediaController?.volume = clamped
         _uiState.update { it.copy(appVolume = clamped) }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        mediaController?.setPlaybackSpeed(clamped)
+        _uiState.update { it.copy(playbackSpeed = clamped) }
     }
 
     fun updateSearchQuery(query: String) {

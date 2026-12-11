@@ -15,8 +15,17 @@ class UserPreferencesRepository(context: Context) {
     fun getLanguage(): String = prefs.getString(KEY_LANGUAGE, "vi") ?: "vi"
 
     fun saveLanguage(lang: String) {
-        val safe = if (lang == "en") "en" else "vi"
+        val safe = when (lang) {
+            "en", "zh" -> lang
+            else -> "vi"
+        }
         prefs.edit().putString(KEY_LANGUAGE, safe).apply()
+    }
+
+    fun getAvatarPath(): String = prefs.getString(KEY_AVATAR_PATH, "") ?: ""
+
+    fun saveAvatarPath(path: String) {
+        prefs.edit().putString(KEY_AVATAR_PATH, path.trim()).apply()
     }
 
     fun getDriveFolderUrl(): String = prefs.getString(KEY_DRIVE_FOLDER_URL, "") ?: ""
@@ -57,5 +66,6 @@ class UserPreferencesRepository(context: Context) {
         private const val KEY_EDGE_ENABLED = "edge_light_enabled"
         private const val KEY_EDGE_SPEED = "edge_light_speed"
         private const val KEY_EDGE_THICKNESS = "edge_light_thickness"
+        private const val KEY_AVATAR_PATH = "user_avatar_path"
     }
 }

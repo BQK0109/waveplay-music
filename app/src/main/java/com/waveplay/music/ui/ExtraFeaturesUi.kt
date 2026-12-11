@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,10 +33,12 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -72,6 +75,7 @@ import com.waveplay.music.service.EqState
 import com.waveplay.music.ui.theme.AccentAmber
 import com.waveplay.music.ui.theme.AccentViolet
 import com.waveplay.music.ui.theme.AccentVioletDark
+import com.waveplay.music.ui.theme.LocalAppPalette
 import com.waveplay.music.ui.theme.MidnightChipBg
 import com.waveplay.music.ui.theme.MidnightElevated
 import com.waveplay.music.ui.theme.MidnightSurface
@@ -579,15 +583,12 @@ fun EqualizerDialog(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        Slider(
+                        DotSlider(
                             value = level.toFloat(),
                             onValueChange = { onBandChange(idx, it.toInt()) },
                             valueRange = -10f..10f,
                             enabled = eqState.enabled,
-                            colors = SliderDefaults.colors(
-                                thumbColor = AccentViolet,
-                                activeTrackColor = AccentViolet
-                            )
+                            accentColor = LocalAppPalette.current.accent
                         )
                     }
                 }
@@ -610,21 +611,144 @@ fun EqualizerDialog(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Slider(
+                DotSlider(
                     value = eqState.bassStrength.toFloat(),
                     onValueChange = { onBassChange(it.toInt()) },
                     valueRange = 0f..1000f,
                     enabled = eqState.enabled,
-                    colors = SliderDefaults.colors(
-                        thumbColor = AccentAmber,
-                        activeTrackColor = AccentAmber
-                    )
+                    accentColor = LocalAppPalette.current.accentSecondary
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(if (language == "en") "Done" else "Xong", color = AccentViolet, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DotSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null
+) {
+    val p = LocalAppPalette.current
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        valueRange = valueRange,
+        enabled = enabled,
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(if (enabled) accentColor else p.textSecondary)
+            )
+        },
+        track = { sliderState ->
+            SliderDefaults.Track(
+                sliderState = sliderState,
+                modifier = Modifier.height(4.dp),
+                colors = SliderDefaults.colors(
+                    activeTrackColor = accentColor,
+                    inactiveTrackColor = p.textSecondary.copy(alpha = 0.25f)
+                ),
+                drawStopIndicator = null,
+                thumbTrackGapSize = 0.dp
+            )
+        },
+        modifier = modifier
+    )
+}
+
+@Composable
+fun PlaybackSpeedDialog(
+    language: String,
+    currentSpeed: Float,
+    onDismiss: () -> Unit,
+    onSelectSpeed: (Float) -> Unit
+) {
+    val p = LocalAppPalette.current
+    val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.elevated,
+        shape = RoundedCornerShape(22.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Speed, contentDescription = null, tint = p.accent)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when (language) {
+                        "en" -> "Playback Speed"
+                        "zh" -> "播放倍速"
+                        else -> "Tốc độ phát bài hát"
+                    },
+                    fontWeight = FontWeight.Bold,
+                    color = p.textPrimary
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                speeds.forEach { spd ->
+                    val selected = kotlin.math.abs(currentSpeed - spd) < 0.02f
+                    val label = when {
+                        spd == 1.0f && language == "en" -> "1.0x (Normal)"
+                        spd == 1.0f && language == "zh" -> "1.0x (正常)"
+                        spd == 1.0f -> "1.0x (Bình thường)"
+                        else -> "${spd}x"
+                    }
+                    Surface(
+                        color = if (selected) p.accent.copy(alpha = 0.2f) else p.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onSelectSpeed(spd)
+                                onDismiss()
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) p.accent else p.textPrimary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                            if (selected) {
+                                Text("✓", color = p.accent, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = when (language) {
+                        "en" -> "Close"
+                        "zh" -> "关闭"
+                        else -> "Đóng"
+                    },
+                    color = p.textSecondary
+                )
             }
         }
     )

@@ -188,7 +188,26 @@
       position: fixed; inset: 0; z-index: 100;
       background: var(--modal-bg);
       display: none; flex-direction: column; padding: 18px 24px;
+      overflow: hidden;
     }
+    @keyframes ambientDrift {
+      0% { transform: translate(-18%, -12%) scale(0.92); opacity: 0.45; }
+      50% { transform: translate(18%, 10%) scale(1.18); opacity: 0.72; }
+      100% { transform: translate(-18%, -12%) scale(0.92); opacity: 0.45; }
+    }
+    .ambient-aura {
+      position: absolute; inset: -20%; pointer-events: none; z-index: 0;
+      background: radial-gradient(circle at 40% 35%, var(--green), transparent 48%),
+                  radial-gradient(circle at 65% 55%, var(--amber), transparent 50%);
+      filter: blur(70px);
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+    .ambient-aura.playing {
+      opacity: 0.45;
+      animation: ambientDrift 6.5s ease-in-out infinite;
+    }
+    .modal-top, .modal-body, .dots-row, .full-controls { position: relative; z-index: 2; }
     .modal-overlay.open { display: flex; }
     .modal-top {
       display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
@@ -350,6 +369,7 @@
 
   <!-- Full Player + Synced Lyrics Overlay -->
   <div class="modal-overlay" id="fullModal">
+    <div class="ambient-aura" id="ambientAura"></div>
     <div class="modal-top">
       <button class="icon-btn" style="color:#fff;font-size:22px;" onclick="closeFullPlayer()">⌄</button>
       <div class="switcher">
@@ -379,6 +399,7 @@
         <button class="play-circle" style="width:58px;height:58px;font-size:22px;" id="fpPlayBtn" onclick="togglePlay()">▶</button>
         <button class="icon-btn" style="color:#fff;font-size:24px;" onclick="nextTrack()">⏭</button>
         <button class="icon-btn" id="fpRepeatBtn" onclick="cycleRepeat()">🔁</button>
+        <button class="pill" id="fpSpeedBtn" style="padding:5px 10px;font-size:12px;" onclick="cyclePlaybackSpeed()">1.0x</button>
         <button class="icon-btn" style="color:var(--amber);" onclick="cycleSleepTimer()" title="Sleep Timer">🌙</button>
       </div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:10px;">
@@ -426,6 +447,22 @@ const STRINGS = {
     langLabel: 'App Language', themeLabel: 'App Theme & Colors', stats: 'Moon Tune Stats',
     playingTab: 'Playing', lyricsTab: 'Lyrics', loadingLyrics: 'Finding lyrics...',
     noLyrics: 'No lyrics found for this track.'
+  },
+  zh: {
+    all: '全部', local: '本地', explore: '发现', drive: '云盘', playlist: '歌单', profile: '我的',
+    pickLocal: '+ 选择电脑音乐文件 (MP3, FLAC, WAV)',
+    localEmpty: '尚未选择本地歌曲。\n点击上方按钮选择电脑中的 MP3/FLAC 文件！',
+    searchOnline: '搜索歌曲、歌手（华语/国际）...',
+    searchBtn: '搜索', onlyFull: '仅完整版', trending: '热门推荐',
+    driveTitle: 'Google Drive 文件夹与云端音乐（完整版）',
+    driveDesc: '将 MP3 放入 Google Drive 文件夹 → 开启“知道链接的任何人” → 粘贴文件夹链接自动扫描播放！',
+    addDrive: '添加 / 扫描文件夹', urlHint: '粘贴 Google Drive 文件夹或文件链接...', titleHint: '歌曲名称', artistHint: '歌手（可选）',
+    driveEmpty: '暂无 Google Drive 歌曲。',
+    createPl: '+ 新建歌单', plHint: '新歌单名称...', songs: '首歌曲', playAll: '全部播放',
+    greeting: '你好', guest: '音乐爱好者', nameLabel: '显示名称', saveName: '保存昵称',
+    langLabel: '应用语言', themeLabel: '主题配色', stats: 'Moon Tune 统计',
+    playingTab: '播放', lyricsTab: '歌词', loadingLyrics: '正在查找歌词...',
+    noLyrics: '暂未找到该歌曲的歌词。'
   }
 };
 
@@ -463,7 +500,9 @@ const state = {
   edgeEnabled: localStorage.getItem('mt_edge_on') !== '0',
   edgeSpeed: parseFloat(localStorage.getItem('mt_edge_speed') || '1.0'),
   edgeThickness: parseFloat(localStorage.getItem('mt_edge_thick') || '4'),
+  playbackSpeed: 1.0,
   userName: localStorage.getItem('sm_user') || '',
+  avatarData: localStorage.getItem('mt_avatar') || '',
   localTracks: [],
   onlineTracks: [],
   driveTracks: JSON.parse(localStorage.getItem('sm_drive') || '[]'),
@@ -514,13 +553,18 @@ function normalizeDriveUrl(raw) {
 }
 
 function updateChrome() {
-  const initial = (state.userName.trim()[0] || 'S').toUpperCase();
-  document.getElementById('avatarBtn').textContent = initial;
+  const initial = (state.userName.trim()[0] || 'M').toUpperCase();
+  const avBtn = document.getElementById('avatarBtn');
+  if (state.avatarData) {
+    avBtn.innerHTML = `<img src="${state.avatarData}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />`;
+  } else {
+    avBtn.textContent = initial;
+  }
   document.getElementById('pill0').textContent = t('all');
   document.getElementById('pill1').textContent = t('explore');
   document.getElementById('pill2').textContent = t('drive');
   document.getElementById('pill3').textContent = t('playlist');
-  document.getElementById('langPill').textContent = state.lang === 'vi' ? 'VN / EN' : 'EN / VN';
+  document.getElementById('langPill').textContent = state.lang === 'zh' ? '中文' : (state.lang === 'en' ? 'EN' : 'VN');
   document.getElementById('navLbl0').textContent = t('local');
   document.getElementById('navLbl1').textContent = t('explore');
   document.getElementById('navLbl2').textContent = t('drive');
@@ -545,13 +589,40 @@ function switchTab(idx) {
 
 function applyEdgeLightSettings() {
   const edge = document.getElementById('musicEdgeBorder');
+  const aura = document.getElementById('ambientAura');
+  const track = state.queue[state.currentIndex];
+  const playingNow = Boolean(track && !audio.paused);
+  if (aura) aura.classList.toggle('playing', playingNow);
   if (!edge) return;
   const thick = Math.max(2, Math.min(8, Number(state.edgeThickness) || 4));
   const speed = Math.max(0.5, Math.min(2.5, Number(state.edgeSpeed) || 1.0));
   edge.style.padding = thick + 'px';
   edge.style.animationDuration = (3.6 / speed).toFixed(2) + 's';
-  const track = state.queue[state.currentIndex];
-  edge.classList.toggle('playing', Boolean(state.edgeEnabled && track && !audio.paused));
+  edge.classList.toggle('playing', Boolean(state.edgeEnabled && playingNow));
+}
+
+function cyclePlaybackSpeed() {
+  const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+  const idx = speeds.findIndex(s => Math.abs(s - state.playbackSpeed) < 0.02);
+  const next = speeds[(idx + 1) % speeds.length];
+  state.playbackSpeed = next;
+  audio.playbackRate = next;
+  const btn = document.getElementById('fpSpeedBtn');
+  if (btn) btn.textContent = next + 'x';
+  toast(`${state.lang === 'zh' ? '播放倍速' : state.lang === 'en' ? 'Speed' : 'Tốc độ'}: ${next}x`);
+}
+
+function uploadAvatarFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    state.avatarData = reader.result || '';
+    try { localStorage.setItem('mt_avatar', state.avatarData); } catch {}
+    updateChrome();
+    renderMain();
+    toast(state.lang === 'zh' ? '头像已更新！' : state.lang === 'en' ? 'Avatar updated!' : 'Đã cập nhật ảnh đại diện!');
+  };
+  reader.readAsDataURL(file);
 }
 
 function setEdgeEnabled(on) {
@@ -601,11 +672,11 @@ function applyTheme(id, notify = false) {
 }
 
 function toggleLanguage() {
-  state.lang = state.lang === 'vi' ? 'en' : 'vi';
+  state.lang = state.lang === 'vi' ? 'en' : (state.lang === 'en' ? 'zh' : 'vi');
   localStorage.setItem('sm_lang', state.lang);
   updateChrome();
   renderMain();
-  toast(state.lang === 'en' ? 'Switched to English' : 'Đã chuyển sang Tiếng Việt');
+  toast(state.lang === 'zh' ? '已切换为简体中文' : (state.lang === 'en' ? 'Switched to English' : 'Đã chuyển sang Tiếng Việt'));
 }
 
 let pendingDesktopUpdate = null;
@@ -1443,11 +1514,17 @@ function renderMain(loading = false) {
     }).join('');
     main.innerHTML = `
       <div class="card" style="display:flex;align-items:center;gap:16px;">
-        <div class="avatar-btn" style="width:64px;height:64px;font-size:28px;">${initial}</div>
+        <label style="cursor:pointer;position:relative;display:inline-block;" title="Upload Avatar">
+          <div class="avatar-btn" style="width:64px;height:64px;font-size:28px;overflow:hidden;">
+            ${state.avatarData ? `<img src="${state.avatarData}" style="width:100%;height:100%;object-fit:cover;" />` : initial}
+          </div>
+          <span style="position:absolute;right:-2px;bottom:-2px;background:var(--green);color:var(--on-accent);width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;">📷</span>
+          <input type="file" accept="image/*" style="display:none;" onchange="uploadAvatarFile(this.files[0])" />
+        </label>
         <div>
           <div style="color:var(--muted);font-size:13px;">${t('greeting')},</div>
           <div style="font-size:24px;font-weight:800;">${esc(dispName)}</div>
-          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.4 • Windows & Android</div>
+          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.5 • Windows & Android</div>
         </div>
       </div>
       <div class="card">
@@ -1494,9 +1571,10 @@ function renderMain(loading = false) {
       </div>
       <div class="card">
         <div class="section-title">🌐 ${t('langLabel')}</div>
-        <div style="display:flex;gap:10px;">
-          <button class="pill ${state.lang === 'vi' ? 'active' : ''}" style="flex:1;padding:12px;" onclick="state.lang='vi';localStorage.setItem('sm_lang','vi');updateChrome();renderMain();">Tiếng Việt</button>
-          <button class="pill ${state.lang === 'en' ? 'active' : ''}" style="flex:1;padding:12px;" onclick="state.lang='en';localStorage.setItem('sm_lang','en');updateChrome();renderMain();">English</button>
+        <div style="display:flex;gap:8px;">
+          <button class="pill ${state.lang === 'vi' ? 'active' : ''}" style="flex:1;padding:11px;" onclick="state.lang='vi';localStorage.setItem('sm_lang','vi');updateChrome();renderMain();">Tiếng Việt</button>
+          <button class="pill ${state.lang === 'en' ? 'active' : ''}" style="flex:1;padding:11px;" onclick="state.lang='en';localStorage.setItem('sm_lang','en');updateChrome();renderMain();">English</button>
+          <button class="pill ${state.lang === 'zh' ? 'active' : ''}" style="flex:1;padding:11px;" onclick="state.lang='zh';localStorage.setItem('sm_lang','zh');updateChrome();renderMain();">中文</button>
         </div>
       </div>
       <div class="section-title" style="margin-top:8px;">${t('stats')}</div>

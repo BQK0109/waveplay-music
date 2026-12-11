@@ -75,9 +75,13 @@ jobs:
         working-directory: desktop-windows
         run: pip install -r requirements.txt
 
+      - name: Generate Moon Tune Windows icon
+        working-directory: desktop-windows
+        run: python generate_icon.py
+
       - name: Build MoonTune-Windows.exe
         working-directory: desktop-windows
-        run: pyinstaller --noconfirm --onefile --windowed --name MoonTune-Windows --add-data "index.html;." starmusic_desktop.py
+        run: pyinstaller --noconfirm --onefile --windowed --icon=moontune.ico --name MoonTune-Windows --add-data "index.html;." starmusic_desktop.py
 
       - name: Upload Moon Tune Windows EXE
         uses: actions/upload-artifact@v4

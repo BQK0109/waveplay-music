@@ -377,7 +377,7 @@
         <button class="pill" id="fpTab1" onclick="setFullTab(1)">Lời bài hát</button>
         <button class="pill" id="fpTab2" onclick="setFullTab(2)">Hàng đợi</button>
       </div>
-      <button class="icon-btn" style="color:var(--green);" id="fpFavBtn" onclick="toggleCurrentFavorite()">♡</button>
+      <button class="icon-btn" style="color:var(--green);font-size:24px;" id="fpFavBtn" onclick="toggleCurrentFavorite()" title="Add to Playlist">＋</button>
     </div>
 
     <div class="modal-body" id="fullBody"></div>
@@ -468,28 +468,58 @@ const STRINGS = {
 
 const THEMES = {
   modern: {
-    id: 'modern', vi: 'Hiện đại & Sôi động', en: 'Modern Vibrant', descVi: 'Đen than • Xanh lá Neon', descEn: 'Neutral Black • Neon Green',
+    id: 'modern', vi: 'Hiện đại & Sôi động', en: 'Modern Vibrant', zh: '现代活力 (Spotify)', descVi: 'Đen than • Xanh lá Neon', descEn: 'Neutral Black • Neon Green',
     bg: '#121212', surface: '#1e1e1e', elevated: '#282828', chip: '#2a2a2a',
     green: '#1db954', amber: '#00e5ff', text: '#ffffff', muted: '#b3b3b3', border: '#333333', onAccent: '#000000',
     modalBg: 'linear-gradient(180deg, #163a24 0%, #18241c 45%, #121212 100%)'
   },
   midnight: {
-    id: 'midnight', vi: 'Đêm & Thư giãn', en: 'Deep Midnight', descVi: 'Xanh đêm sâu • Tím & Hổ phách', descEn: 'Deep Midnight • Violet & Amber',
+    id: 'midnight', vi: 'Đêm & Thư giãn', en: 'Deep Midnight', zh: '深夜舒缓 (Lo-fi)', descVi: 'Xanh đêm sâu • Tím & Hổ phách', descEn: 'Deep Midnight • Violet & Amber',
     bg: '#0f172a', surface: '#1e293b', elevated: '#273549', chip: '#283548',
     green: '#8b5cf6', amber: '#f59e0b', text: '#f8fafc', muted: '#94a3b8', border: '#334155', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #2b1d54 0%, #1a233a 45%, #0f172a 100%)'
   },
   hifi: {
-    id: 'hifi', vi: 'Sang trọng & Hi-Fi', en: 'Audiophile Hi-Fi', descVi: 'Đen Obsidian • Đỏ Ruby & Vàng Gold', descEn: 'Obsidian • Ruby Red & Gold',
+    id: 'hifi', vi: 'Sang trọng & Hi-Fi', en: 'Audiophile Hi-Fi', zh: '奢华 Hi-Fi (曜石黑)', descVi: 'Đen Obsidian • Đỏ Ruby & Vàng Gold', descEn: 'Obsidian • Ruby Red & Gold',
     bg: '#09090b', surface: '#18181b', elevated: '#27272a', chip: '#27272a',
     green: '#fa243c', amber: '#eab308', text: '#fafafa', muted: '#a1a1aa', border: '#2f2f35', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #42101a 0%, #1d1114 45%, #09090b 100%)'
   },
   light: {
-    id: 'light', vi: 'Tối giản Sáng', en: 'Minimal Light', descVi: 'Trắng tinh • Hồng San hô', descEn: 'Pure White • Coral Pink',
+    id: 'light', vi: 'Tối giản Sáng', en: 'Minimal Light', zh: '极简浅色 (纯白)', descVi: 'Trắng tinh • Hồng San hô', descEn: 'Pure White • Coral Pink',
     bg: '#ffffff', surface: '#f4f4f5', elevated: '#e4e4e7', chip: '#e4e4e7',
     green: '#ff2d55', amber: '#ff2d55', text: '#09090b', muted: '#71717a', border: '#d4d4d8', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #ffe4ea 0%, #f8f8fa 45%, #ffffff 100%)'
+  },
+  retro: {
+    id: 'retro', vi: 'Hoài cổ & Ấm áp', en: 'Retro Vinyl', zh: '复古黑胶 (暖棕)', descVi: 'Nâu than trầm • Cam cháy & Vàng đồng', descEn: 'Warm Charcoal • Burnt Orange',
+    bg: '#1c1917', surface: '#292524', elevated: '#36312f', chip: '#342f2d',
+    green: '#ea580c', amber: '#d97706', text: '#f5f5f4', muted: '#a8a29e', border: '#44403c', onAccent: '#ffffff',
+    modalBg: 'linear-gradient(180deg, #431f0c 0%, #261d19 45%, #1c1917 100%)'
+  },
+  cyberpunk: {
+    id: 'cyberpunk', vi: 'Tương lai & Điện tử', en: 'Cyberpunk Synthwave', zh: '赛博朋克 (霓虹紫)', descVi: 'Tím vũ trụ • Hồng Neon & Xanh điện quang', descEn: 'Deep Space Purple • Neon Pink & Cyan',
+    bg: '#0d0221', surface: '#190b36', elevated: '#26144c', chip: '#241347',
+    green: '#ff007f', amber: '#00f0ff', text: '#f8fafc', muted: '#c084fc', border: '#3b1d70', onAccent: '#ffffff',
+    modalBg: 'linear-gradient(180deg, #3c0945 0%, #1d093d 45%, #0d0221 100%)'
+  },
+  nature: {
+    id: 'nature', vi: 'Thiên nhiên & Chữa lành', en: 'Organic Ambient', zh: '自然疗愈 (森系绿)', descVi: 'Xanh rừng đêm • Ngọc lục bảo & Vàng nắng', descEn: 'Forest Night • Emerald & Sun Gold',
+    bg: '#0c1814', surface: '#152620', elevated: '#1f362e', chip: '#1d322a',
+    green: '#10b981', amber: '#fbbf24', text: '#ecfdf5', muted: '#6ee7b7', border: '#26463b', onAccent: '#052016',
+    modalBg: 'linear-gradient(180deg, #103b2c 0%, #122620 45%, #0c1814 100%)'
+  },
+  wabisabi: {
+    id: 'wabisabi', vi: 'Tối giản Kiểu Nhật', en: 'Wabi-Sabi Paper', zh: '日式侘寂 (复古纸)', descVi: 'Giấy kem ấm • Đỏ đất nung Terracotta', descEn: 'Warm Paper Cream • Terracotta',
+    bg: '#f4f1ea', surface: '#e8e3d9', elevated: '#ddd6c8', chip: '#e0d9cc',
+    green: '#c2410c', amber: '#b45309', text: '#1f1e1c', muted: '#6e6a63', border: '#d1c8b8', onAccent: '#ffffff',
+    modalBg: 'linear-gradient(180deg, #ebd6c7 0%, #efe9df 45%, #f4f1ea 100%)'
+  },
+  oled: {
+    id: 'oled', vi: 'Tương phản Cao OLED', en: 'Monochrome OLED', zh: '极致纯黑 OLED', descVi: 'Đen tuyền OLED • Đỏ tín hiệu & Acid', descEn: 'True Black OLED • Signal Red & Acid',
+    bg: '#000000', surface: '#141414', elevated: '#1e1e1e', chip: '#1f1f1f',
+    green: '#ff3b30', amber: '#ccff00', text: '#ffffff', muted: '#8e8e93', border: '#262626', onAccent: '#ffffff',
+    modalBg: 'linear-gradient(180deg, #2d0b09 0%, #121212 45%, #000000 100%)'
   }
 };
 
@@ -497,6 +527,9 @@ const state = {
   tab: 0,
   lang: localStorage.getItem('sm_lang') || 'vi',
   themeId: localStorage.getItem('mt_theme') || 'midnight',
+  themeDropdownOpen: false,
+  showPickForPl: false,
+  pickPlQuery: '',
   edgeEnabled: localStorage.getItem('mt_edge_on') !== '0',
   edgeSpeed: parseFloat(localStorage.getItem('mt_edge_speed') || '1.0'),
   edgeThickness: parseFloat(localStorage.getItem('mt_edge_thick') || '4'),
@@ -572,6 +605,8 @@ function updateChrome() {
   document.getElementById('navLbl4').textContent = t('profile');
   document.getElementById('fpTab0').textContent = t('playingTab');
   document.getElementById('fpTab1').textContent = t('lyricsTab');
+  const fp2 = document.getElementById('fpTab2');
+  if (fp2) fp2.textContent = state.lang === 'zh' ? '播放列表' : (state.lang === 'en' ? 'Queue' : 'Hàng đợi');
   for (let i = 0; i < 5; i++) {
     document.getElementById('nav' + i).classList.toggle('active', state.tab === i);
     const p = document.getElementById('pill' + i);
@@ -651,6 +686,7 @@ function setEdgeThickness(val) {
 function applyTheme(id, notify = false) {
   const th = THEMES[id] || THEMES.midnight;
   state.themeId = th.id;
+  state.themeDropdownOpen = false;
   localStorage.setItem('mt_theme', th.id);
   const r = document.documentElement.style;
   r.setProperty('--bg', th.bg);
@@ -667,7 +703,8 @@ function applyTheme(id, notify = false) {
   r.setProperty('--modal-bg', th.modalBg);
   if (notify) {
     renderMain();
-    toast(state.lang === 'en' ? `Theme: ${th.en}` : `Đã đổi giao diện: ${th.vi}`);
+    const label = state.lang === 'zh' ? (th.zh || th.vi) : (state.lang === 'en' ? th.en : th.vi);
+    toast(state.lang === 'en' ? `Theme: ${label}` : (state.lang === 'zh' ? `主题已切换：${label}` : `Đã đổi giao diện: ${label}`));
   }
 }
 
@@ -696,9 +733,11 @@ async function checkDesktopUpdate(silent = false) {
     pendingDesktopUpdate = res;
     const banner = document.getElementById('updateBanner');
     const txt = document.getElementById('updateBannerText');
-    if (txt) txt.textContent = state.lang === 'en'
-      ? `✨ New update available: Moon Tune v${res.latestVersion}`
-      : `✨ Đã có bản mới: Moon Tune v${res.latestVersion} — bấm cập nhật tự động!`;
+    if (txt) txt.textContent = state.lang === 'zh'
+      ? `发现新版本，请立即更新以获得更好的体验！(v${res.latestVersion})`
+      : state.lang === 'en'
+        ? `A new version is available. Please update for a better experience! (v${res.latestVersion})`
+        : `Đã có phiên bản cập nhật mới, hãy nâng cấp để có trải nghiệm tốt hơn! (v${res.latestVersion})`;
     if (banner) banner.style.display = 'flex';
   } else if (!silent) {
     toast(state.lang === 'en'
@@ -722,8 +761,8 @@ async function installDesktopUpdate() {
 function sendFeedbackEmail() {
   const msg = (document.getElementById('feedbackInput')?.value || '').trim();
   const user = state.userName || 'Moon Tune User';
-  const subject = encodeURIComponent(`[Moon Tune v4.2.0] Góp ý từ ${user}`);
-  const body = encodeURIComponent(`${msg}\n\n---\nMoon Tune v4.2.0 (Windows)`);
+  const subject = encodeURIComponent(`[Moon Tune v4.6.0] Góp ý từ ${user}`);
+  const body = encodeURIComponent(`${msg}\n\n---\nMoon Tune v4.6.0 (Windows)`);
   window.location.href = `mailto:starsky.twostepfromhell@gmail.com?subject=${subject}&body=${body}`;
 }
 
@@ -1061,6 +1100,21 @@ function createPlaylist() {
   localStorage.setItem('sm_playlists', JSON.stringify(state.playlists));
   renderMain();
   toast('✓ ' + name);
+}
+
+function toggleTrackInOpenPlaylist(trackId) {
+  const pl = state.playlists.find(p => p.id === state.openPlaylistId);
+  if (!pl) return;
+  const exists = pl.tracks.some(x => x.id === trackId);
+  if (exists) {
+    pl.tracks = pl.tracks.filter(x => x.id !== trackId);
+  } else {
+    const all = [...state.driveTracks, ...state.localTracks];
+    const found = all.find(x => x.id === trackId);
+    if (found) pl.tracks.push(found);
+  }
+  localStorage.setItem('sm_playlists', JSON.stringify(state.playlists));
+  renderMain();
 }
 
 function addTrackToFirstPlaylist(track) {
@@ -1445,17 +1499,48 @@ function renderMain(loading = false) {
     if (openPl) {
       window._openPlTracks = openPl.tracks;
       const curId = state.queue[state.currentIndex]?.id;
+      const allAvail = [...state.driveTracks, ...state.localTracks];
+      const existingIds = new Set(openPl.tracks.map(x => x.id));
+      const pq = (state.pickPlQuery || '').trim().toLowerCase();
+      const filteredAvail = pq ? allAvail.filter(x => (x.title || '').toLowerCase().includes(pq) || (x.artist || '').toLowerCase().includes(pq)) : allAvail;
       main.innerHTML = `
-        <div class="card" style="display:flex;align-items:center;justify-content:space-between;">
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <button class="btn-outline" onclick="state.openPlaylistId=null; renderMain();">←</button>
+            <button class="btn-outline" onclick="state.openPlaylistId=null; state.showPickForPl=false; renderMain();">←</button>
             <div>
               <div style="font-size:18px;font-weight:800;">${esc(openPl.name)}</div>
               <div style="font-size:12px;color:var(--muted);">${openPl.tracks.length} ${t('songs')}</div>
             </div>
           </div>
-          ${openPl.tracks.length ? `<button class="btn" onclick="playQueue(window._openPlTracks, 0)">▶ ${t('playAll')}</button>` : ''}
+          <div style="display:flex;gap:8px;">
+            <button class="btn-outline" onclick="state.showPickForPl=!state.showPickForPl; renderMain();">${state.showPickForPl ? '✕' : (state.lang === 'en' ? '+ Add Songs' : state.lang === 'zh' ? '+ 添加歌曲' : '+ Thêm bài')}</button>
+            ${openPl.tracks.length ? `<button class="btn" onclick="playQueue(window._openPlTracks, 0)">▶ ${t('playAll')}</button>` : ''}
+          </div>
         </div>
+        ${state.showPickForPl ? `
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <div class="section-title" style="margin:0;">${state.lang === 'en' ? 'Add songs from Drive / Local' : state.lang === 'zh' ? '从云盘 / 本地添加歌曲' : 'Chọn bài hát từ Drive / Trong máy'}</div>
+              <button class="btn" style="padding:5px 12px;font-size:12px;" onclick="state.showPickForPl=false; renderMain();">${state.lang === 'en' ? 'Done' : state.lang === 'zh' ? '完成' : 'Xong'}</button>
+            </div>
+            <input class="input" style="width:100%;margin-bottom:8px;" value="${esc(state.pickPlQuery)}" placeholder="${state.lang === 'en' ? 'Filter songs...' : 'Tìm nhanh bài hát...'}" oninput="state.pickPlQuery=this.value; renderMain();" />
+            <div style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;">
+              ${filteredAvail.length ? filteredAvail.map(tr => {
+                const added = existingIds.has(tr.id);
+                return `
+                  <div class="track-row ${added ? 'active' : ''}" onclick="toggleTrackInOpenPlaylist('${tr.id}')">
+                    <div class="art" style="width:38px;height:38px;">${tr.artwork ? `<img src="${esc(tr.artwork)}">` : '♪'}</div>
+                    <div class="track-info">
+                      <div class="track-title" style="font-size:14px;">${esc(tr.title)}</div>
+                      <div class="track-artist">${esc(tr.artist)}</div>
+                    </div>
+                    <span style="color:${added ? 'var(--green)' : 'var(--muted)'};font-weight:900;font-size:18px;padding:0 6px;">${added ? '✓' : '＋'}</span>
+                  </div>
+                `;
+              }).join('') : `<div class="empty" style="padding:16px;">${state.lang === 'en' ? 'No songs found.' : 'Chưa có bài hát nào để thêm.'}</div>`}
+            </div>
+          </div>
+        ` : ''}
         ${openPl.tracks.length ? `<div style="font-size:12px;color:var(--muted);margin:0 0 8px 4px;">Kéo thả bài hát để thay đổi thứ tự phát</div><div class="track-list">${openPl.tracks.map((tr, i) => `
           <div class="track-row ${tr.id === curId ? 'active' : ''}" draggable="true"
             ondragstart="onPlDragStart(event, ${i})"
@@ -1494,17 +1579,19 @@ function renderMain(loading = false) {
   } else if (state.tab === 4) {
     const dispName = state.userName || t('guest');
     const initial = (dispName[0] || 'M').toUpperCase();
+    const activeTheme = THEMES[state.themeId] || THEMES.midnight;
+    const themeName = th => state.lang === 'zh' ? (th.zh || th.vi) : (state.lang === 'en' ? th.en : th.vi);
     const themeCards = Object.values(THEMES).map(th => {
       const active = state.themeId === th.id;
       return `
-        <div onclick="applyTheme('${th.id}', true)" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;cursor:pointer;background:${active ? 'rgba(139,92,246,0.16)' : 'var(--elevated)'};border:1px solid ${active ? 'var(--green)' : 'var(--border)'};margin-bottom:8px;">
+        <div onclick="applyTheme('${th.id}', true)" style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-radius:12px;cursor:pointer;background:${active ? 'rgba(139,92,246,0.14)' : 'var(--elevated)'};border:1px solid ${active ? 'var(--green)' : 'var(--border)'};margin-top:8px;">
           <div style="display:flex;align-items:center;gap:12px;">
             <div style="display:flex;gap:4px;">
-              <span style="width:20px;height:20px;border-radius:50%;background:${th.bg};border:1px solid var(--border);display:inline-block;"></span>
-              <span style="width:20px;height:20px;border-radius:50%;background:${th.green};display:inline-block;"></span>
+              <span style="width:18px;height:18px;border-radius:50%;background:${th.bg};border:1px solid var(--border);display:inline-block;"></span>
+              <span style="width:18px;height:18px;border-radius:50%;background:${th.green};display:inline-block;"></span>
             </div>
             <div>
-              <div style="font-weight:700;font-size:14px;color:${active ? 'var(--green)' : 'var(--text)'};">${state.lang === 'en' ? th.en : th.vi}</div>
+              <div style="font-weight:700;font-size:14px;color:${active ? 'var(--green)' : 'var(--text)'};">${themeName(th)}</div>
               <div style="font-size:12px;color:var(--muted);">${state.lang === 'en' ? th.descEn : th.descVi}</div>
             </div>
           </div>
@@ -1524,7 +1611,7 @@ function renderMain(loading = false) {
         <div>
           <div style="color:var(--muted);font-size:13px;">${t('greeting')},</div>
           <div style="font-size:24px;font-weight:800;">${esc(dispName)}</div>
-          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.5 • Windows & Android</div>
+          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.6 • Windows & Android</div>
         </div>
       </div>
       <div class="card">
@@ -1566,8 +1653,24 @@ function renderMain(loading = false) {
         </div>
       </div>
       <div class="card">
-        <div class="section-title">🎨 ${t('themeLabel')}</div>
-        ${themeCards}
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <div class="section-title" style="margin:0;">🎨 ${t('themeLabel')}</div>
+          <span class="badge full">${Object.keys(THEMES).length}</span>
+        </div>
+        <div onclick="state.themeDropdownOpen=!state.themeDropdownOpen; renderMain();" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;cursor:pointer;background:var(--elevated);border:1px solid var(--green);">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div style="display:flex;gap:4px;">
+              <span style="width:20px;height:20px;border-radius:50%;background:${activeTheme.bg};border:1px solid var(--border);display:inline-block;"></span>
+              <span style="width:20px;height:20px;border-radius:50%;background:${activeTheme.green};display:inline-block;"></span>
+            </div>
+            <div>
+              <div style="font-weight:700;font-size:14px;color:var(--green);">${themeName(activeTheme)}</div>
+              <div style="font-size:12px;color:var(--muted);">${state.lang === 'en' ? activeTheme.descEn : activeTheme.descVi}</div>
+            </div>
+          </div>
+          <span style="color:var(--green);font-weight:900;font-size:14px;">${state.themeDropdownOpen ? '▲' : '▼'}</span>
+        </div>
+        ${state.themeDropdownOpen ? `<div style="margin-top:6px;">${themeCards}</div>` : ''}
       </div>
       <div class="card">
         <div class="section-title">🌐 ${t('langLabel')}</div>

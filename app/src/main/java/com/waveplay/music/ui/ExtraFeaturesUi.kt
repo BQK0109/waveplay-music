@@ -513,9 +513,11 @@ fun EqualizerDialog(
     onBandChange: (Int, Int) -> Unit,
     onBassChange: (Int) -> Unit
 ) {
+    val p = LocalAppPalette.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MidnightElevated,
+        containerColor = p.elevated,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -523,18 +525,18 @@ fun EqualizerDialog(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Equalizer, contentDescription = null, tint = AccentViolet)
+                    Icon(Icons.Default.Equalizer, contentDescription = null, tint = p.accent)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (language == "en") "Equalizer & Bass" else "Bộ chỉnh âm EQ",
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = p.textPrimary
                     )
                 }
                 Switch(
                     checked = eqState.enabled,
                     onCheckedChange = onToggleEnabled,
-                    colors = SwitchDefaults.colors(checkedTrackColor = AccentViolet)
+                    colors = SwitchDefaults.colors(checkedTrackColor = p.accent)
                 )
             }
         },
@@ -550,10 +552,10 @@ fun EqualizerDialog(
                             selected = selected,
                             onClick = { onSelectPreset(preset.id) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AccentViolet,
-                                selectedLabelColor = Color.White,
-                                containerColor = MidnightChipBg,
-                                labelColor = TextPrimary
+                                selectedContainerColor = p.accent,
+                                selectedLabelColor = p.onAccent,
+                                containerColor = p.surface,
+                                labelColor = p.textPrimary
                             ),
                             border = null,
                             label = {
@@ -566,7 +568,7 @@ fun EqualizerDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                HorizontalDivider(color = p.textSecondary.copy(alpha = 0.16f))
 
                 AudioEffectsManager.BAND_LABELS.forEachIndexed { idx, freq ->
                     val level = eqState.bandsDb.getOrElse(idx) { 0 }
@@ -575,11 +577,11 @@ fun EqualizerDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(freq, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(freq, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
                             Text(
                                 text = "${if (level > 0) "+" else ""}$level dB",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AccentViolet,
+                                color = p.accent,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -588,12 +590,12 @@ fun EqualizerDialog(
                             onValueChange = { onBandChange(idx, it.toInt()) },
                             valueRange = -10f..10f,
                             enabled = eqState.enabled,
-                            accentColor = LocalAppPalette.current.accent
+                            accentColor = p.accent
                         )
                     }
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                HorizontalDivider(color = p.textSecondary.copy(alpha = 0.16f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -602,12 +604,12 @@ fun EqualizerDialog(
                     Text(
                         text = if (language == "en") "Bass Boost" else "Tăng âm trầm (Bass)",
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary
+                        color = p.textPrimary
                     )
                     Text(
                         text = "${eqState.bassStrength / 10}%",
                         style = MaterialTheme.typography.labelMedium,
-                        color = AccentAmber,
+                        color = p.accentSecondary,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -616,13 +618,13 @@ fun EqualizerDialog(
                     onValueChange = { onBassChange(it.toInt()) },
                     valueRange = 0f..1000f,
                     enabled = eqState.enabled,
-                    accentColor = LocalAppPalette.current.accentSecondary
+                    accentColor = p.accentSecondary
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(if (language == "en") "Done" else "Xong", color = AccentViolet, fontWeight = FontWeight.Bold)
+                Text(if (language == "en") "Done" else "Xong", color = p.accent, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -761,19 +763,21 @@ fun SleepTimerDialog(
     onDismiss: () -> Unit,
     onSelectMinutes: (Int) -> Unit
 ) {
+    val p = LocalAppPalette.current
     val options = listOf(0, 10, 15, 30, 45, 60)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MidnightElevated,
+        containerColor = p.elevated,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Bedtime, contentDescription = null, tint = AccentAmber)
+                Icon(Icons.Default.Bedtime, contentDescription = null, tint = p.accent)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (language == "en") "Sleep Timer" else "Hẹn giờ tắt nhạc",
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = p.textPrimary
                 )
             }
         },
@@ -788,7 +792,7 @@ fun SleepTimerDialog(
                         } else {
                             "Sẽ tạm dừng sau %d:%02d".format(m, s)
                         },
-                        color = AccentAmber,
+                        color = p.accent,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -798,8 +802,8 @@ fun SleepTimerDialog(
                         else -> if (language == "en") "$min minutes" else "$min phút"
                     }
                     Surface(
-                        color = MidnightChipBg,
-                        shape = RoundedCornerShape(10.dp),
+                        color = p.surface,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -809,7 +813,7 @@ fun SleepTimerDialog(
                     ) {
                         Text(
                             text = label,
-                            color = if (min == 0) TextSecondary else TextPrimary,
+                            color = if (min == 0) p.textSecondary else p.textPrimary,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                         )
@@ -819,7 +823,7 @@ fun SleepTimerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(if (language == "en") "Close" else "Đóng", color = TextSecondary)
+                Text(if (language == "en") "Close" else "Đóng", color = p.textSecondary)
             }
         }
     )
@@ -833,11 +837,12 @@ fun QueuePageContent(
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val p = LocalAppPalette.current
     if (queueTracks.isEmpty()) {
         Box(modifier = modifier.padding(24.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = if (language == "en") "Queue is empty." else "Hàng đợi phát đang trống.",
-                color = TextSecondary,
+                color = p.textSecondary,
                 textAlign = TextAlign.Center
             )
         }
@@ -855,21 +860,21 @@ fun QueuePageContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isCurrent) AccentViolet.copy(alpha = 0.22f) else Color.Transparent)
+                    .background(if (isCurrent) p.accent.copy(alpha = 0.2f) else Color.Transparent)
                     .clickable { onSelectIndex(index) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "${index + 1}",
-                    color = if (isCurrent) AccentAmber else TextSecondary,
+                    color = if (isCurrent) p.accent else p.textSecondary,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.width(26.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        color = if (isCurrent) AccentViolet else TextPrimary,
+                        color = if (isCurrent) p.accent else p.textPrimary,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -877,13 +882,13 @@ fun QueuePageContent(
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = p.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (isCurrent) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = AccentAmber)
+                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = p.accent)
                 }
             }
         }

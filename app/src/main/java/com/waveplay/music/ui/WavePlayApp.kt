@@ -1484,7 +1484,9 @@ private fun ProfileSettingsSection(
             }
         }
 
-        // 4-Theme Selector Card
+        // 9-Theme Collapsible Dropdown Selector Card
+        var themeDropdownExpanded by remember { mutableStateOf(false) }
+        val activeTheme = paletteFor(themeId)
         Card(
             colors = CardDefaults.cardColors(containerColor = p.surface),
             shape = RoundedCornerShape(18.dp),
@@ -1494,67 +1496,149 @@ private fun ProfileSettingsSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Palette, contentDescription = null, tint = p.accent)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = s.themeTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = p.textPrimary
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Palette, contentDescription = null, tint = p.accent)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = s.themeTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = p.textPrimary
+                        )
+                    }
+                    Surface(
+                        color = p.chipBg,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = "${ALL_APP_THEMES.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = p.accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
 
-                ALL_APP_THEMES.forEach { theme ->
-                    val selected = theme.id == themeId
-                    Surface(
-                        color = if (selected) p.accent.copy(alpha = 0.16f) else p.elevated,
-                        shape = RoundedCornerShape(14.dp),
+                // Compact dropdown trigger showing only the active theme
+                Surface(
+                    color = p.accent.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { themeDropdownExpanded = !themeDropdownExpanded }
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelectTheme(theme.id) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(activeTheme.bg)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(activeTheme.accent)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (language) {
+                                    "en" -> activeTheme.nameEn
+                                    "zh" -> activeTheme.nameZh
+                                    else -> activeTheme.nameVi
+                                },
+                                fontWeight = FontWeight.Bold,
+                                color = p.accent,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = if (language == "en") activeTheme.descEn else activeTheme.descVi,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.textSecondary
+                            )
+                        }
+                        Icon(
+                            imageVector = if (themeDropdownExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = p.accent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                if (themeDropdownExpanded) {
+                    HorizontalDivider(color = p.textSecondary.copy(alpha = 0.16f))
+                    ALL_APP_THEMES.forEach { theme ->
+                        val selected = theme.id == themeId
+                        Surface(
+                            color = if (selected) p.accent.copy(alpha = 0.16f) else p.elevated,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .clickable {
+                                    onSelectTheme(theme.id)
+                                    themeDropdownExpanded = false
+                                }
                         ) {
-                            // Color swatch preview
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(theme.bg)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(theme.accent)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (language == "en") theme.nameEn else theme.nameVi,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) p.accent else p.textPrimary,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    text = if (language == "en") theme.descEn else theme.descVi,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = p.textSecondary
-                                )
-                            }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = p.accent
-                                )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(theme.bg)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(theme.accent)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (language) {
+                                            "en" -> theme.nameEn
+                                            "zh" -> theme.nameZh
+                                            else -> theme.nameVi
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) p.accent else p.textPrimary,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        text = if (language == "en") theme.descEn else theme.descVi,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = p.textSecondary
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = p.accent
+                                    )
+                                }
                             }
                         }
                     }
@@ -1856,28 +1940,27 @@ private fun UpdateAvailableDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.elevated,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                text = if (language == "en") {
-                    "New Update: Moon Tune v${update.latestVersion}"
-                } else {
-                    "Có bản mới: Moon Tune v${update.latestVersion}"
+                text = when (language) {
+                    "en" -> "New Update: Moon Tune v${update.latestVersion}"
+                    "zh" -> "发现新版本：Moon Tune v${update.latestVersion}"
+                    else -> "Bản cập nhật mới: Moon Tune v${update.latestVersion}"
                 },
                 fontWeight = FontWeight.Bold,
                 color = p.textPrimary
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = update.releaseNotes.ifBlank {
-                        if (language == "en") {
-                            "A newer version of Moon Tune is ready. Update directly without losing your playlists!"
-                        } else {
-                            "Phiên bản Moon Tune mới đã sẵn sàng. Cập nhật trực tiếp không mất Playlist và cài đặt!"
-                        }
+                    text = when (language) {
+                        "en" -> "A new version is available. Please update for a better experience!"
+                        "zh" -> "发现新版本，请立即更新以获得更好的体验！"
+                        else -> "Đã có phiên bản cập nhật mới, hãy nâng cấp để có trải nghiệm tốt hơn!"
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = p.textSecondary
                 )
                 if (isDownloading) {
@@ -1887,7 +1970,11 @@ private fun UpdateAvailableDialog(
                         color = p.accent
                     )
                     Text(
-                        text = if (language == "en") "Downloading... $progress%" else "Đang tải bản cập nhật... $progress%",
+                        text = when (language) {
+                            "en" -> "Downloading... $progress%"
+                            "zh" -> "正在下载更新... $progress%"
+                            else -> "Đang tải bản cập nhật... $progress%"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = p.accent
                     )
@@ -1898,10 +1985,15 @@ private fun UpdateAvailableDialog(
             Button(
                 onClick = onInstallNow,
                 enabled = !isDownloading,
+                shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
             ) {
                 Text(
-                    text = if (language == "en") "Update Now" else "Cập nhật ngay",
+                    text = when (language) {
+                        "en" -> "Update Now"
+                        "zh" -> "立即更新"
+                        else -> "Cập nhật ngay"
+                    },
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1909,7 +2001,14 @@ private fun UpdateAvailableDialog(
         dismissButton = {
             if (!isDownloading) {
                 TextButton(onClick = onDismiss) {
-                    Text(if (language == "en") "Later" else "Để sau", color = p.textSecondary)
+                    Text(
+                        text = when (language) {
+                            "en" -> "Later"
+                            "zh" -> "稍后"
+                            else -> "Để sau"
+                        },
+                        color = p.textSecondary
+                    )
                 }
             }
         }
@@ -1922,20 +2021,23 @@ private fun WelcomeNameDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
+    val p = LocalAppPalette.current
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SpotifySurfaceElevated,
-        title = { Text(s.welcomeTitle, fontWeight = FontWeight.Bold) },
+        containerColor = p.elevated,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text(s.welcomeTitle, fontWeight = FontWeight.Bold, color = p.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(s.welcomeDesc, style = MaterialTheme.typography.bodySmall, color = SpotifyTextMuted)
+                Text(s.welcomeDesc, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(s.yourNameLabel) },
                     placeholder = { Text(s.yourNameHint) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1944,14 +2046,15 @@ private fun WelcomeNameDialog(
             Button(
                 onClick = { onSave(name) },
                 enabled = name.trim().isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
             ) {
                 Text(s.getStarted, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(s.close, color = SpotifyTextMuted)
+                Text(s.close, color = p.textSecondary)
             }
         }
     )
@@ -2595,14 +2698,14 @@ private fun TrackRow(
             Icon(
                 imageVector = Icons.Default.GraphicEq,
                 contentDescription = null,
-                tint = SpotifyGreen,
+                tint = p.accent,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         } else if (track.durationMs > 0L) {
             Text(
                 text = formatDuration(track.durationMs),
                 style = MaterialTheme.typography.labelMedium,
-                color = SpotifyTextMuted,
+                color = p.textSecondary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
@@ -2612,7 +2715,7 @@ private fun TrackRow(
                 Icon(
                     imageVector = Icons.Default.PlaylistAdd,
                     contentDescription = null,
-                    tint = SpotifyGreen
+                    tint = p.accent
                 )
             }
         }
@@ -2622,7 +2725,7 @@ private fun TrackRow(
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowUp,
                     contentDescription = "Di chuyển lên",
-                    tint = AccentViolet
+                    tint = p.accent
                 )
             }
         }
@@ -2632,7 +2735,7 @@ private fun TrackRow(
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = "Di chuyển xuống",
-                    tint = AccentViolet
+                    tint = p.accent
                 )
             }
         }
@@ -2642,7 +2745,7 @@ private fun TrackRow(
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = null,
-                    tint = SpotifyTextMuted
+                    tint = p.textSecondary
                 )
             }
         }
@@ -2907,7 +3010,7 @@ private fun FullPlayerContent(
                     imageVector = Icons.Default.PlaylistAdd,
                     contentDescription = s.addToPlaylist,
                     tint = p.accent,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(34.dp)
                 )
             }
         }
@@ -3330,10 +3433,10 @@ private fun PlayerPagePill(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color = if (selected) p.onAccent else p.textSecondary,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }
 }
@@ -3892,6 +3995,7 @@ private fun AddOnlineTrackDialog(
     onDismiss: () -> Unit,
     onAdd: (title: String, artist: String, url: String) -> Unit
 ) {
+    val p = LocalAppPalette.current
     var url by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var artist by remember { mutableStateOf("") }
@@ -3901,8 +4005,33 @@ private fun AddOnlineTrackDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SpotifySurfaceElevated,
-        title = { Text(s.addDriveDialogTitle) },
+        containerColor = p.elevated,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(p.accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudDone,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = s.addDriveDialogTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = p.textPrimary,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -3911,19 +4040,20 @@ private fun AddOnlineTrackDialog(
                     label = { Text(s.driveUrlLabel) },
                     placeholder = { Text("https://drive.google.com/drive/folders/...") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (detectedFolderId != null) {
                     Text(
                         text = s.driveFolderDetected,
                         style = MaterialTheme.typography.labelSmall,
-                        color = SpotifyGreen
+                        color = p.accent
                     )
                 } else if (detectedDriveId != null) {
                     Text(
                         text = s.driveDetected,
                         style = MaterialTheme.typography.labelSmall,
-                        color = SpotifyGreen
+                        color = p.accent
                     )
                 }
                 if (detectedFolderId == null) {
@@ -3932,6 +4062,7 @@ private fun AddOnlineTrackDialog(
                         onValueChange = { title = it },
                         label = { Text(s.songTitleLabel) },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -3939,6 +4070,7 @@ private fun AddOnlineTrackDialog(
                         onValueChange = { artist = it },
                         label = { Text(s.artistLabel) },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -3948,14 +4080,15 @@ private fun AddOnlineTrackDialog(
             Button(
                 onClick = { onAdd(title, artist, url) },
                 enabled = url.trim().startsWith("http://") || url.trim().startsWith("https://"),
-                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
             ) {
                 Text(s.add, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(s.cancel, color = SpotifyTextMuted)
+                Text(s.cancel, color = p.textSecondary)
             }
         }
     )
@@ -3968,19 +4101,45 @@ private fun ScanDriveFolderDialog(
     onDismiss: () -> Unit,
     onScan: (String) -> Unit
 ) {
+    val p = LocalAppPalette.current
     var folderUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     val validFolder = remember(folderUrl) { CloudLinkHelper.extractGoogleDriveFolderId(folderUrl) != null }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SpotifySurfaceElevated,
-        title = { Text(s.scanFolderDialogTitle) },
+        containerColor = p.elevated,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(p.accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudUpload,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = s.scanFolderDialogTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = p.textPrimary,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = s.scanFolderDialogDesc,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SpotifyTextMuted
+                    color = p.textSecondary
                 )
                 OutlinedTextField(
                     value = folderUrl,
@@ -3988,13 +4147,14 @@ private fun ScanDriveFolderDialog(
                     label = { Text(s.driveFolderUrlLabel) },
                     placeholder = { Text("https://drive.google.com/drive/folders/...") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (validFolder) {
                     Text(
                         text = s.driveFolderDetected,
                         style = MaterialTheme.typography.labelSmall,
-                        color = SpotifyGreen
+                        color = p.accent
                     )
                 }
             }
@@ -4003,14 +4163,15 @@ private fun ScanDriveFolderDialog(
             Button(
                 onClick = { onScan(folderUrl) },
                 enabled = validFolder,
-                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
             ) {
                 Text(s.scanNow, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(s.cancel, color = SpotifyTextMuted)
+                Text(s.cancel, color = p.textSecondary)
             }
         }
     )
@@ -4022,18 +4183,44 @@ private fun ImportDriveJsonDialog(
     onDismiss: () -> Unit,
     onImport: (String) -> Unit
 ) {
+    val p = LocalAppPalette.current
     var url by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SpotifySurfaceElevated,
-        title = { Text(s.importJsonTitle) },
+        containerColor = p.elevated,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(p.accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudDone,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = s.importJsonTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = p.textPrimary,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = s.importJsonDesc,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SpotifyTextMuted
+                    color = p.textSecondary
                 )
                 OutlinedTextField(
                     value = url,
@@ -4041,12 +4228,13 @@ private fun ImportDriveJsonDialog(
                     label = { Text(s.importJsonUrlLabel) },
                     placeholder = { Text("https://drive.google.com/file/d/.../view") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
                     text = "JSON: [{\"title\":\"Song\",\"artist\":\"Artist\",\"url\":\"Drive link\"}]",
                     style = MaterialTheme.typography.labelSmall,
-                    color = SpotifyGreen
+                    color = p.accent
                 )
             }
         },
@@ -4054,14 +4242,15 @@ private fun ImportDriveJsonDialog(
             Button(
                 onClick = { onImport(url) },
                 enabled = url.trim().startsWith("http://") || url.trim().startsWith("https://"),
-                colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen, contentColor = Color.Black)
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
             ) {
                 Text(s.importNow, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(s.cancel, color = SpotifyTextMuted)
+                Text(s.cancel, color = p.textSecondary)
             }
         }
     )

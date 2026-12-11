@@ -52,6 +52,7 @@ draw_star(66, 74, 11, (251, 191, 36, 255))
 img.save(
     "moontune.ico",
     format="ICO",
+    bitmap_format="bmp",
     sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)],
 )
 print("Generated moontune.ico successfully!")

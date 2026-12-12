@@ -121,8 +121,7 @@ jobs:
           tag_name: v${{ steps.ver.outputs.version }}
           name: Moon Tune v${{ steps.ver.outputs.version }}
           body: |
-            Bản phát hành mới nhất của **Moon Tune v${{ steps.ver.outputs.version }}** (Android APK & Windows EXE).
-            Được ký bảo mật bằng GitHub Secrets — cài đè trực tiếp không mất Playlist và cài đặt!
+            Đã có phiên bản cập nhật mới, hãy nâng cấp để có trải nghiệm tốt hơn!
           files: |
             release-assets/MoonTune-Android.apk
             release-assets/MoonTune-Windows.exe

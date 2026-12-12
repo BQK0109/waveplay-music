@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -206,6 +207,17 @@ private val QUICK_ONLINE_TOPICS_EN = listOf(
     "K-Pop" to "kpop",
     "Lofi" to "lofi chill",
     "EDM" to "edm"
+)
+
+private val QUICK_ONLINE_TOPICS_ZH = listOf(
+    "热门" to "",
+    "华语" to "华语流行",
+    "抒情" to "抒情歌曲",
+    "说唱" to "rap",
+    "欧美" to "us uk pop",
+    "韩语" to "kpop",
+    "轻音乐" to "lofi chill",
+    "电音" to "edm"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -520,7 +532,11 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         HeaderPill(
-                            label = if (state.language == "en") "Music" else "Nhạc",
+                            label = when (state.language) {
+                                "en" -> "Music"
+                                "zh" -> "音乐"
+                                else -> "Nhạc"
+                            },
                             selected = exploreSubTab == 0,
                             onClick = { exploreSubTab = 0 }
                         )
@@ -578,7 +594,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         placeholder = { Text(s.searchOnlineHint) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SpotifyGreen) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = p.accent) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (state.audiusQuery.isNotEmpty()) {
@@ -588,7 +604,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                             viewModel.loadTrendingAudius()
                                         }
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = s.close)
+                                        Icon(Icons.Default.Close, contentDescription = s.close, tint = p.textSecondary)
                                     }
                                 }
                                 TextButton(
@@ -597,7 +613,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                         viewModel.searchAudius()
                                     }
                                 ) {
-                                    Text(s.searchBtn, fontWeight = FontWeight.Bold, color = SpotifyGreen)
+                                    Text(s.searchBtn, fontWeight = FontWeight.Bold, color = p.accent)
                                 }
                             }
                         },
@@ -624,7 +640,11 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         )
                     }
 
-                    val topics = if (state.language == "en") QUICK_ONLINE_TOPICS_EN else QUICK_ONLINE_TOPICS_VI
+                    val topics = when (state.language) {
+                        "en" -> QUICK_ONLINE_TOPICS_EN
+                        "zh" -> QUICK_ONLINE_TOPICS_ZH
+                        else -> QUICK_ONLINE_TOPICS_VI
+                    }
 
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -636,10 +656,10 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                 selected = state.onlyFullOnline,
                                 onClick = { viewModel.toggleOnlyFullOnline() },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SpotifyGreen,
-                                    selectedLabelColor = Color.Black,
-                                    containerColor = SpotifyChipBg,
-                                    labelColor = Color.White
+                                    selectedContainerColor = p.accent,
+                                    selectedLabelColor = p.onAccent,
+                                    containerColor = p.chipBg,
+                                    labelColor = p.textPrimary
                                 ),
                                 border = null,
                                 shape = RoundedCornerShape(20.dp),
@@ -663,10 +683,10 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                     }
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SpotifyGreen,
-                                    selectedLabelColor = Color.Black,
-                                    containerColor = SpotifyChipBg,
-                                    labelColor = Color.White
+                                    selectedContainerColor = p.accent,
+                                    selectedLabelColor = p.onAccent,
+                                    containerColor = p.chipBg,
+                                    labelColor = p.textPrimary
                                 ),
                                 border = null,
                                 shape = RoundedCornerShape(20.dp),
@@ -679,12 +699,12 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                         state.isLoadingAudius -> {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = SpotifyGreen)
+                                    CircularProgressIndicator(color = p.accent)
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
                                         text = s.loadingOnline,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = SpotifyTextMuted
+                                        color = p.textSecondary
                                     )
                                 }
                             }
@@ -701,7 +721,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                     Text(
                                         text = state.audiusError ?: "",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = SpotifyTextMuted,
+                                        color = p.textSecondary,
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
@@ -715,8 +735,8 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                         },
                                         shape = RoundedCornerShape(24.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = SpotifyGreen,
-                                            contentColor = Color.Black
+                                            containerColor = p.accent,
+                                            contentColor = p.onAccent
                                         )
                                     ) {
                                         Text(s.retry, fontWeight = FontWeight.Bold)
@@ -752,7 +772,7 @@ fun WavePlayApp(viewModel: MusicViewModel) {
                                                 "${s.resultsFor} \"${state.audiusQuery}\" (${displayedOnline.size})"
                                             },
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = SpotifyGreen,
+                                            color = p.accent,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                                         )
                                     }
@@ -1031,40 +1051,36 @@ fun WavePlayApp(viewModel: MusicViewModel) {
         )
     }
 
+    BackHandler(enabled = showFullPlayer) {
+        showFullPlayer = false
+    }
+
     if (showFullPlayer && state.currentTrack != null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showFullPlayer = false },
-            sheetState = sheetState,
-            containerColor = p.bg,
-            dragHandle = null
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(p.bg)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.92f)
-            ) {
-                FullPlayerContent(
-                    s = s,
-                    state = state,
-                    isFavorite = state.currentTrack?.let { viewModel.isTrackFavorite(it.id) } == true,
-                    onCollapse = { showFullPlayer = false },
-                    onToggleFavorite = { state.currentTrack?.let { viewModel.toggleFavorite(it) } },
-                    onAddCurrentToPlaylist = { state.currentTrack?.let { trackToAddToPlaylist = it } },
-                    onOpenEq = { showEqDialog = true },
-                    onOpenSleepTimer = { showSleepTimerDialog = true },
-                    onOpenSpeed = { showSpeedDialog = true },
-                    onSelectQueueIndex = { viewModel.playQueueItemAt(it) },
-                    onReloadLyrics = { viewModel.reloadCurrentLyrics() },
-                    onTogglePlayPause = { viewModel.togglePlayPause() },
-                    onSkipNext = { viewModel.skipNext() },
-                    onSkipPrevious = { viewModel.skipPrevious() },
-                    onSeekTo = { viewModel.seekTo(it) },
-                    onVolumeChange = { viewModel.setAppVolume(it) },
-                    onToggleShuffle = { viewModel.toggleShuffle() },
-                    onCycleRepeat = { viewModel.cycleRepeatMode() }
-                )
-            }
+            FullPlayerContent(
+                s = s,
+                state = state,
+                isFavorite = state.currentTrack?.let { viewModel.isTrackFavorite(it.id) } == true,
+                onCollapse = { showFullPlayer = false },
+                onToggleFavorite = { state.currentTrack?.let { viewModel.toggleFavorite(it) } },
+                onAddCurrentToPlaylist = { state.currentTrack?.let { trackToAddToPlaylist = it } },
+                onOpenEq = { showEqDialog = true },
+                onOpenSleepTimer = { showSleepTimerDialog = true },
+                onOpenSpeed = { showSpeedDialog = true },
+                onSelectQueueIndex = { viewModel.playQueueItemAt(it) },
+                onReloadLyrics = { viewModel.reloadCurrentLyrics() },
+                onTogglePlayPause = { viewModel.togglePlayPause() },
+                onSkipNext = { viewModel.skipNext() },
+                onSkipPrevious = { viewModel.skipPrevious() },
+                onSeekTo = { viewModel.seekTo(it) },
+                onVolumeChange = { viewModel.setAppVolume(it) },
+                onToggleShuffle = { viewModel.toggleShuffle() },
+                onCycleRepeat = { viewModel.cycleRepeatMode() }
+            )
         }
     }
 
@@ -1382,7 +1398,7 @@ private fun ProfileSettingsSection(
                     }
                 }
                 Spacer(modifier = Modifier.width(16.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "${s.greeting},",
                         style = MaterialTheme.typography.bodyMedium,
@@ -1392,7 +1408,9 @@ private fun ProfileSettingsSection(
                         text = displayName,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = p.textPrimary
+                        color = p.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Moon Tune v${BuildConfig.VERSION_NAME}",
@@ -1408,6 +1426,79 @@ private fun ProfileSettingsSection(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = p.textSecondary
+                    )
+                }
+                var showEditNameDialog by remember { mutableStateOf(false) }
+                Surface(
+                    color = p.accent.copy(alpha = 0.16f),
+                    shape = CircleShape,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    IconButton(onClick = {
+                        nameInput = userName
+                        showEditNameDialog = true
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = s.yourNameLabel,
+                            tint = p.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                if (showEditNameDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showEditNameDialog = false },
+                        containerColor = p.elevated,
+                        shape = RoundedCornerShape(24.dp),
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(p.accent.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = p.accent)
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = s.yourNameLabel,
+                                    fontWeight = FontWeight.Bold,
+                                    color = p.textPrimary,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            }
+                        },
+                        text = {
+                            OutlinedTextField(
+                                value = nameInput,
+                                onValueChange = { nameInput = it },
+                                placeholder = { Text(s.yourNameHint) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    onSaveName(nameInput)
+                                    showEditNameDialog = false
+                                },
+                                enabled = nameInput.trim().isNotEmpty(),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
+                            ) {
+                                Text(s.saveName, fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showEditNameDialog = false }) {
+                                Text(s.cancel, color = p.textSecondary)
+                            }
+                        }
                     )
                 }
             }
@@ -1431,58 +1522,14 @@ private fun ProfileSettingsSection(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (language == "en") {
-                    "Check for Updates (v${BuildConfig.VERSION_NAME})"
-                } else {
-                    "Kiểm tra cập nhật mới (v${BuildConfig.VERSION_NAME})"
+                text = when (language) {
+                    "en" -> "Check for Updates (v${BuildConfig.VERSION_NAME})"
+                    "zh" -> "检查更新 (v${BuildConfig.VERSION_NAME})"
+                    else -> "Kiểm tra cập nhật mới (v${BuildConfig.VERSION_NAME})"
                 },
                 color = p.accent,
                 fontWeight = FontWeight.Bold
             )
-        }
-
-        // Display Name Input Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = p.surface),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Person, contentDescription = null, tint = p.accent)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = s.yourNameLabel,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = p.textPrimary
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    placeholder = { Text(s.yourNameHint) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = { onSaveName(nameInput) },
-                    enabled = nameInput.trim().isNotEmpty(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = p.accent,
-                        contentColor = p.onAccent
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.saveName, fontWeight = FontWeight.Bold)
-                }
-            }
         }
 
         // 9-Theme Collapsible Dropdown Selector Card
@@ -1567,7 +1614,11 @@ private fun ProfileSettingsSection(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
-                                text = if (language == "en") activeTheme.descEn else activeTheme.descVi,
+                                text = when (language) {
+                                    "en" -> activeTheme.descEn
+                                    "zh" -> activeTheme.descZh
+                                    else -> activeTheme.descVi
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = p.textSecondary
                             )
@@ -1628,7 +1679,11 @@ private fun ProfileSettingsSection(
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(
-                                        text = if (language == "en") theme.descEn else theme.descVi,
+                                        text = when (language) {
+                                            "en" -> theme.descEn
+                                            "zh" -> theme.descZh
+                                            else -> theme.descVi
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = p.textSecondary
                                     )
@@ -1663,7 +1718,11 @@ private fun ProfileSettingsSection(
                         Icon(Icons.Default.GraphicEq, contentDescription = null, tint = p.accent)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (language == "en") "Comet Edge Light" else "Viền ánh sáng sao băng",
+                            text = when (language) {
+                                "en" -> "Comet Edge Light"
+                                "zh" -> "流星边框光效"
+                                else -> "Viền ánh sáng sao băng"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = p.textPrimary
@@ -1683,7 +1742,11 @@ private fun ProfileSettingsSection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (language == "en") "Speed" else "Tốc độ chạy",
+                            text = when (language) {
+                                "en" -> "Speed"
+                                "zh" -> "运行速度"
+                                else -> "Tốc độ chạy"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = p.textSecondary
                         )
@@ -1871,7 +1934,11 @@ private fun FeedbackEmailCard(
                 Icon(Icons.Default.Email, contentDescription = null, tint = p.accent)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (language == "en") "Feedback & Suggestions" else "Góp ý & Báo lỗi",
+                    text = when (language) {
+                        "en" -> "Feedback & Suggestions"
+                        "zh" -> "反馈与建议"
+                        else -> "Góp ý & Báo lỗi"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = p.textPrimary
@@ -1879,10 +1946,10 @@ private fun FeedbackEmailCard(
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = if (language == "en") {
-                    "Send your feedback directly to starsky.twostepfromhell@gmail.com"
-                } else {
-                    "Gửi góp ý trực tiếp về email: starsky.twostepfromhell@gmail.com"
+                text = when (language) {
+                    "en" -> "Send your feedback directly to starsky.twostepfromhell@gmail.com"
+                    "zh" -> "直接发送反馈至邮箱：starsky.twostepfromhell@gmail.com"
+                    else -> "Gửi góp ý trực tiếp về email: starsky.twostepfromhell@gmail.com"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = p.textSecondary
@@ -1892,7 +1959,13 @@ private fun FeedbackEmailCard(
                 value = feedbackText,
                 onValueChange = { feedbackText = it },
                 placeholder = {
-                    Text(if (language == "en") "Write your suggestion here..." else "Nhập nội dung góp ý của bạn...")
+                    Text(
+                        when (language) {
+                            "en" -> "Write your suggestion here..."
+                            "zh" -> "请输入您的建议或反馈..."
+                            else -> "Nhập nội dung góp ý của bạn..."
+                        }
+                    )
                 },
                 minLines = 2,
                 maxLines = 4,
@@ -1920,7 +1993,11 @@ private fun FeedbackEmailCard(
                 Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (language == "en") "Send Feedback Email" else "Gửi Email góp ý",
+                    text = when (language) {
+                        "en" -> "Send Feedback Email"
+                        "zh" -> "发送反馈邮件"
+                        else -> "Gửi Email góp ý"
+                    },
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -2068,9 +2145,10 @@ private fun SearchSuggestionsCard(
     onSelect: (SearchSuggestion) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val p = LocalAppPalette.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = SpotifySurfaceElevated),
-        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = p.elevated),
+        shape = RoundedCornerShape(22.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -2080,35 +2158,36 @@ private fun SearchSuggestionsCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = s.suggestionsTitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SpotifyGreen
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = p.accent
                 )
                 Text(
                     text = s.close,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SpotifyTextMuted,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = p.textSecondary,
                     modifier = Modifier.clickable(onClick = onDismiss)
                 )
             }
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            HorizontalDivider(color = p.textSecondary.copy(alpha = 0.16f))
             suggestions.forEach { item ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSelect(item) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = if (item.isArtist) Icons.Default.Person else Icons.Default.Search,
                         contentDescription = null,
-                        tint = if (item.isArtist) SpotifyGreen else SpotifyTextMuted,
+                        tint = if (item.isArtist) p.accent else p.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -2117,6 +2196,7 @@ private fun SearchSuggestionsCard(
                             text = item.displayText,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
+                            color = p.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2124,7 +2204,7 @@ private fun SearchSuggestionsCard(
                             Text(
                                 text = item.subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SpotifyTextMuted,
+                                color = p.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -2133,7 +2213,7 @@ private fun SearchSuggestionsCard(
                     Icon(
                         imageVector = Icons.Default.NorthWest,
                         contentDescription = null,
-                        tint = SpotifyTextMuted.copy(alpha = 0.6f),
+                        tint = p.textSecondary.copy(alpha = 0.65f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -2450,7 +2530,15 @@ private fun PlaylistDetailSection(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(if (s.add == "Add") "Add Songs" else "Thêm bài", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when (s.navProfile) {
+                        "Profile" -> "Add Songs"
+                        "我的" -> "添加歌曲"
+                        else -> "Thêm bài"
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
@@ -2504,9 +2592,13 @@ private fun PlaylistDetailSection(
             var dragOffsetY by remember(playlist.id) { mutableStateOf(0f) }
 
             Text(
-                text = "Giữ biểu tượng ≡ ở bên phải và kéo lên/xuống để sắp xếp thứ tự",
+                text = when (s.navProfile) {
+                    "Profile" -> "Hold ≡ on the right and drag up/down to reorder"
+                    "我的" -> "按住右侧 ≡ 图标上下拖动以调整顺序"
+                    else -> "Giữ biểu tượng ≡ ở bên phải và kéo lên/xuống để sắp xếp thứ tự"
+                },
                 style = MaterialTheme.typography.labelSmall,
-                color = SpotifyTextMuted,
+                color = p.textSecondary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
 
@@ -2942,6 +3034,8 @@ private fun FullPlayerContent(
     val track = state.currentTrack ?: return
     var sliderDragPosition by remember(track.id) { mutableStateOf<Float?>(null) }
     var quickFeedbackBanner by remember { mutableStateOf<String?>(null) }
+    var showVolumeSlider by remember { mutableStateOf(false) }
+    var volumeInteractTick by remember { mutableIntStateOf(0) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     val coroutineScope = rememberCoroutineScope()
 
@@ -2949,6 +3043,13 @@ private fun FullPlayerContent(
         if (quickFeedbackBanner != null) {
             delay(3000)
             quickFeedbackBanner = null
+        }
+    }
+
+    LaunchedEffect(showVolumeSlider, volumeInteractTick) {
+        if (showVolumeSlider) {
+            delay(3000)
+            showVolumeSlider = false
         }
     }
 
@@ -2970,8 +3071,9 @@ private fun FullPlayerContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
         Row(
@@ -2999,7 +3101,11 @@ private fun FullPlayerContent(
                         onClick = { coroutineScope.launch { pagerState.animateScrollToPage(1) } }
                     )
                     PlayerPagePill(
-                        label = if (state.language == "en") "Queue" else "Hàng đợi",
+                        label = when (state.language) {
+                            "en" -> "Queue"
+                            "zh" -> "播放列表"
+                            else -> "Hàng đợi"
+                        },
                         selected = pagerState.currentPage == 2,
                         onClick = { coroutineScope.launch { pagerState.animateScrollToPage(2) } }
                     )
@@ -3016,7 +3122,69 @@ private fun FullPlayerContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        // Compact Volume icon at top-left (red-boxed area): expands floating slider on tap & auto-hides after 3s
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = if (showVolumeSlider) p.accent.copy(alpha = 0.22f) else p.surface.copy(alpha = 0.55f),
+                shape = CircleShape,
+                modifier = Modifier.size(38.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        showVolumeSlider = !showVolumeSlider
+                        volumeInteractTick++
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (state.appVolume <= 0.01f) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                        contentDescription = "Volume",
+                        tint = if (state.appVolume <= 0.01f) p.textSecondary else p.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (showVolumeSlider) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    color = p.surface.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DotSlider(
+                            value = state.appVolume,
+                            onValueChange = {
+                                onVolumeChange(it)
+                                volumeInteractTick++
+                            },
+                            valueRange = 0f..1f,
+                            accentColor = p.accent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${(state.appVolume * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = p.accent,
+                            modifier = Modifier.width(34.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
+                }
+            }
+        }
 
         // Swipeable HorizontalPager: 0 = Playing, 1 = Lyrics, 2 = Queue
         HorizontalPager(
@@ -3283,39 +3451,6 @@ private fun FullPlayerContent(
                     imageVector = repeatIcon,
                     contentDescription = null,
                     tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) p.accent else p.textSecondary
-                )
-            }
-        }
-
-        if (pagerState.currentPage == 0) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = { onVolumeChange(if (state.appVolume > 0.05f) 0f else 1f) },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = if (state.appVolume <= 0.01f) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                        contentDescription = "Âm lượng",
-                        tint = if (state.appVolume <= 0.01f) p.textSecondary else p.accentSecondary
-                    )
-                }
-                DotSlider(
-                    value = state.appVolume,
-                    onValueChange = onVolumeChange,
-                    valueRange = 0f..1f,
-                    accentColor = p.accentSecondary,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "${(state.appVolume * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = p.textSecondary,
-                    modifier = Modifier.width(36.dp),
-                    textAlign = TextAlign.End
                 )
             }
         }
@@ -3594,10 +3729,10 @@ private fun PlaylistNameDialog(
 ) {
     val p = LocalAppPalette.current
     var name by remember(initialName) { mutableStateOf(initialName) }
-    val quickNames = if (s.create == "Create") {
-        listOf("Chill Vibes", "Night Drive", "Workout", "Acoustic", "Favorites")
-    } else {
-        listOf("Nhạc Chill", "Đêm khuya", "Lái xe", "Tập Gym", "Yêu thích")
+    val quickNames = when (s.navProfile) {
+        "Profile" -> listOf("Chill Vibes", "Night Drive", "Workout", "Acoustic", "Favorites")
+        "我的" -> listOf("放松时刻", "深夜驾驶", "健身燃脂", "原声吉他", "我喜欢的")
+        else -> listOf("Nhạc Chill", "Đêm khuya", "Lái xe", "Tập Gym", "Yêu thích")
     }
 
     AlertDialog(
@@ -3706,7 +3841,11 @@ private fun PickTracksForPlaylistDialog(
         shape = RoundedCornerShape(22.dp),
         title = {
             Text(
-                text = if (language == "en") "Add songs to \"${playlist.name}\"" else "Thêm bài vào \"${playlist.name}\"",
+                text = when (language) {
+                    "en" -> "Add songs to \"${playlist.name}\""
+                    "zh" -> "添加歌曲到 \"${playlist.name}\""
+                    else -> "Thêm bài vào \"${playlist.name}\""
+                },
                 fontWeight = FontWeight.Bold,
                 color = p.textPrimary,
                 maxLines = 1,
@@ -3718,7 +3857,15 @@ private fun PickTracksForPlaylistDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(if (language == "en") "Search songs..." else "Tìm nhanh bài hát...") },
+                    placeholder = {
+                        Text(
+                            when (language) {
+                                "en" -> "Search songs..."
+                                "zh" -> "搜索歌曲..."
+                                else -> "Tìm nhanh bài hát..."
+                            }
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = p.accent) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -3726,7 +3873,11 @@ private fun PickTracksForPlaylistDialog(
                 )
                 if (filtered.isEmpty()) {
                     Text(
-                        text = if (language == "en") "No songs available." else "Chưa có bài hát nào để thêm.",
+                        text = when (language) {
+                            "en" -> "No songs available."
+                            "zh" -> "暂无可添加的歌曲。"
+                            else -> "Chưa có bài hát nào để thêm."
+                        },
                         color = p.textSecondary,
                         modifier = Modifier.padding(vertical = 16.dp)
                     )
@@ -3785,7 +3936,14 @@ private fun PickTracksForPlaylistDialog(
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent)
             ) {
-                Text(if (language == "en") "Done" else "Xong", fontWeight = FontWeight.Bold)
+                Text(
+                    when (language) {
+                        "en" -> "Done"
+                        "zh" -> "完成"
+                        else -> "Xong"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     )

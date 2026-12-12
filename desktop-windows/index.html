@@ -371,13 +371,21 @@
   <div class="modal-overlay" id="fullModal">
     <div class="ambient-aura" id="ambientAura"></div>
     <div class="modal-top">
-      <button class="icon-btn" style="color:#fff;font-size:22px;" onclick="closeFullPlayer()">⌄</button>
+      <button class="icon-btn" style="color:var(--text);font-size:22px;" onclick="closeFullPlayer()">⌄</button>
       <div class="switcher">
         <button class="pill active" id="fpTab0" onclick="setFullTab(0)">Đang phát</button>
         <button class="pill" id="fpTab1" onclick="setFullTab(1)">Lời bài hát</button>
         <button class="pill" id="fpTab2" onclick="setFullTab(2)">Hàng đợi</button>
       </div>
       <button class="icon-btn" style="color:var(--green);font-size:24px;" id="fpFavBtn" onclick="toggleCurrentFavorite()" title="Add to Playlist">＋</button>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;height:38px;margin-bottom:4px;position:relative;z-index:2;">
+      <button class="icon-btn" id="fpVolBtn" onclick="toggleFpVolume()" style="background:var(--surface);width:36px;height:36px;font-size:16px;display:flex;align-items:center;justify-content:center;" title="Volume">🔊</button>
+      <div id="fpVolWrap" style="display:none;align-items:center;gap:8px;background:var(--surface);padding:4px 12px;border-radius:20px;border:1px solid var(--border);max-width:260px;flex:1;">
+        <input type="range" class="seek-slider" id="fpVolSlider" min="0" max="100" value="100" oninput="setVolume(this.value); resetFpVolumeTimer();" style="accent-color:var(--green);" />
+        <span id="fpVolPct" style="font-size:12px;color:var(--green);font-weight:700;min-width:34px;text-align:right;">100%</span>
+      </div>
     </div>
 
     <div class="modal-body" id="fullBody"></div>
@@ -395,17 +403,12 @@
       </div>
       <div class="ctrl-buttons">
         <button class="icon-btn" id="fpShuffleBtn" onclick="toggleShuffle()">🔀</button>
-        <button class="icon-btn" style="color:#fff;font-size:24px;" onclick="prevTrack()">⏮</button>
+        <button class="icon-btn" style="color:var(--text);font-size:24px;" onclick="prevTrack()">⏮</button>
         <button class="play-circle" style="width:58px;height:58px;font-size:22px;" id="fpPlayBtn" onclick="togglePlay()">▶</button>
-        <button class="icon-btn" style="color:#fff;font-size:24px;" onclick="nextTrack()">⏭</button>
+        <button class="icon-btn" style="color:var(--text);font-size:24px;" onclick="nextTrack()">⏭</button>
         <button class="icon-btn" id="fpRepeatBtn" onclick="cycleRepeat()">🔁</button>
         <button class="pill" id="fpSpeedBtn" style="padding:5px 10px;font-size:12px;" onclick="cyclePlaybackSpeed()">1.0x</button>
         <button class="icon-btn" style="color:var(--amber);" onclick="cycleSleepTimer()" title="Sleep Timer">🌙</button>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;margin-top:10px;">
-        <button class="icon-btn" id="fpVolBtn" onclick="toggleMute()">🔊</button>
-        <input type="range" class="seek-slider" id="fpVolSlider" min="0" max="100" value="100" oninput="setVolume(this.value)" style="accent-color:var(--amber);" />
-        <span id="fpVolPct" style="font-size:12px;color:var(--muted);min-width:34px;text-align:right;">100%</span>
       </div>
     </div>
   </div>
@@ -468,55 +471,55 @@ const STRINGS = {
 
 const THEMES = {
   modern: {
-    id: 'modern', vi: 'Hiện đại & Sôi động', en: 'Modern Vibrant', zh: '现代活力 (Spotify)', descVi: 'Đen than • Xanh lá Neon', descEn: 'Neutral Black • Neon Green',
+    id: 'modern', vi: 'Hiện đại & Sôi động', en: 'Modern Vibrant', zh: '现代活力', descVi: 'Đen than • Xanh lá Neon', descEn: 'Neutral Black • Neon Green', descZh: '炭黑 • 霓虹绿',
     bg: '#121212', surface: '#1e1e1e', elevated: '#282828', chip: '#2a2a2a',
     green: '#1db954', amber: '#00e5ff', text: '#ffffff', muted: '#b3b3b3', border: '#333333', onAccent: '#000000',
     modalBg: 'linear-gradient(180deg, #163a24 0%, #18241c 45%, #121212 100%)'
   },
   midnight: {
-    id: 'midnight', vi: 'Đêm & Thư giãn', en: 'Deep Midnight', zh: '深夜舒缓 (Lo-fi)', descVi: 'Xanh đêm sâu • Tím & Hổ phách', descEn: 'Deep Midnight • Violet & Amber',
+    id: 'midnight', vi: 'Đêm & Thư giãn', en: 'Deep Midnight', zh: '深邃午夜', descVi: 'Xanh đêm sâu • Tím & Hổ phách', descEn: 'Deep Midnight • Violet & Amber', descZh: '深邃午夜蓝 • 紫罗兰与琥珀',
     bg: '#0f172a', surface: '#1e293b', elevated: '#273549', chip: '#283548',
     green: '#8b5cf6', amber: '#f59e0b', text: '#f8fafc', muted: '#94a3b8', border: '#334155', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #2b1d54 0%, #1a233a 45%, #0f172a 100%)'
   },
   hifi: {
-    id: 'hifi', vi: 'Sang trọng & Hi-Fi', en: 'Audiophile Hi-Fi', zh: '奢华 Hi-Fi (曜石黑)', descVi: 'Đen Obsidian • Đỏ Ruby & Vàng Gold', descEn: 'Obsidian • Ruby Red & Gold',
+    id: 'hifi', vi: 'Sang trọng & Hi-Fi', en: 'Audiophile Hi-Fi', zh: '尊享 Hi-Fi', descVi: 'Đen Obsidian • Đỏ Ruby & Vàng Gold', descEn: 'Obsidian • Ruby Red & Gold', descZh: '曜石黑 • 宝石红与鎏金',
     bg: '#09090b', surface: '#18181b', elevated: '#27272a', chip: '#27272a',
     green: '#fa243c', amber: '#eab308', text: '#fafafa', muted: '#a1a1aa', border: '#2f2f35', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #42101a 0%, #1d1114 45%, #09090b 100%)'
   },
   light: {
-    id: 'light', vi: 'Tối giản Sáng', en: 'Minimal Light', zh: '极简浅色 (纯白)', descVi: 'Trắng tinh • Hồng San hô', descEn: 'Pure White • Coral Pink',
+    id: 'light', vi: 'Tối giản Sáng', en: 'Minimal Light', zh: '极简浅色', descVi: 'Trắng tinh • Hồng San hô', descEn: 'Pure White • Coral Pink', descZh: '纯净白 • 珊瑚粉',
     bg: '#ffffff', surface: '#f4f4f5', elevated: '#e4e4e7', chip: '#e4e4e7',
     green: '#ff2d55', amber: '#ff2d55', text: '#09090b', muted: '#71717a', border: '#d4d4d8', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #ffe4ea 0%, #f8f8fa 45%, #ffffff 100%)'
   },
   retro: {
-    id: 'retro', vi: 'Hoài cổ & Ấm áp', en: 'Retro Vinyl', zh: '复古黑胶 (暖棕)', descVi: 'Nâu than trầm • Cam cháy & Vàng đồng', descEn: 'Warm Charcoal • Burnt Orange',
+    id: 'retro', vi: 'Hoài cổ & Ấm áp', en: 'Retro Vinyl', zh: '复古黑胶', descVi: 'Nâu than trầm • Cam cháy & Vàng đồng', descEn: 'Warm Charcoal • Burnt Orange', descZh: '暖炭棕 • 复古焦糖橙',
     bg: '#1c1917', surface: '#292524', elevated: '#36312f', chip: '#342f2d',
     green: '#ea580c', amber: '#d97706', text: '#f5f5f4', muted: '#a8a29e', border: '#44403c', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #431f0c 0%, #261d19 45%, #1c1917 100%)'
   },
   cyberpunk: {
-    id: 'cyberpunk', vi: 'Tương lai & Điện tử', en: 'Cyberpunk Synthwave', zh: '赛博朋克 (霓虹紫)', descVi: 'Tím vũ trụ • Hồng Neon & Xanh điện quang', descEn: 'Deep Space Purple • Neon Pink & Cyan',
+    id: 'cyberpunk', vi: 'Tương lai & Điện tử', en: 'Cyberpunk Synthwave', zh: '赛博朋克', descVi: 'Tím vũ trụ • Hồng Neon & Xanh điện quang', descEn: 'Deep Space Purple • Neon Pink & Cyan', descZh: '宇宙深紫 • 霓虹粉与电光青',
     bg: '#0d0221', surface: '#190b36', elevated: '#26144c', chip: '#241347',
     green: '#ff007f', amber: '#00f0ff', text: '#f8fafc', muted: '#c084fc', border: '#3b1d70', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #3c0945 0%, #1d093d 45%, #0d0221 100%)'
   },
   nature: {
-    id: 'nature', vi: 'Thiên nhiên & Chữa lành', en: 'Organic Ambient', zh: '自然疗愈 (森系绿)', descVi: 'Xanh rừng đêm • Ngọc lục bảo & Vàng nắng', descEn: 'Forest Night • Emerald & Sun Gold',
+    id: 'nature', vi: 'Thiên nhiên & Chữa lành', en: 'Organic Ambient', zh: '自然疗愈', descVi: 'Xanh rừng đêm • Ngọc lục bảo & Vàng nắng', descEn: 'Forest Night • Emerald & Sun Gold', descZh: '夜林绿 • 祖母绿与暖阳金',
     bg: '#0c1814', surface: '#152620', elevated: '#1f362e', chip: '#1d322a',
     green: '#10b981', amber: '#fbbf24', text: '#ecfdf5', muted: '#6ee7b7', border: '#26463b', onAccent: '#052016',
     modalBg: 'linear-gradient(180deg, #103b2c 0%, #122620 45%, #0c1814 100%)'
   },
   wabisabi: {
-    id: 'wabisabi', vi: 'Tối giản Kiểu Nhật', en: 'Wabi-Sabi Paper', zh: '日式侘寂 (复古纸)', descVi: 'Giấy kem ấm • Đỏ đất nung Terracotta', descEn: 'Warm Paper Cream • Terracotta',
+    id: 'wabisabi', vi: 'Tối giản Kiểu Nhật', en: 'Wabi-Sabi Paper', zh: '日式侘寂', descVi: 'Giấy kem ấm • Đỏ đất nung Terracotta', descEn: 'Warm Paper Cream • Terracotta', descZh: '暖纸米色 • 陶土红',
     bg: '#f4f1ea', surface: '#e8e3d9', elevated: '#ddd6c8', chip: '#e0d9cc',
     green: '#c2410c', amber: '#b45309', text: '#1f1e1c', muted: '#6e6a63', border: '#d1c8b8', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #ebd6c7 0%, #efe9df 45%, #f4f1ea 100%)'
   },
   oled: {
-    id: 'oled', vi: 'Tương phản Cao OLED', en: 'Monochrome OLED', zh: '极致纯黑 OLED', descVi: 'Đen tuyền OLED • Đỏ tín hiệu & Acid', descEn: 'True Black OLED • Signal Red & Acid',
+    id: 'oled', vi: 'Tương phản Cao OLED', en: 'Monochrome OLED', zh: '极致纯黑 OLED', descVi: 'Đen tuyền OLED • Đỏ tín hiệu & Acid', descEn: 'True Black OLED • Signal Red & Acid', descZh: '极致纯黑 • 信号红与荧光绿',
     bg: '#000000', surface: '#141414', elevated: '#1e1e1e', chip: '#1f1f1f',
     green: '#ff3b30', amber: '#ccff00', text: '#ffffff', muted: '#8e8e93', border: '#262626', onAccent: '#ffffff',
     modalBg: 'linear-gradient(180deg, #2d0b09 0%, #121212 45%, #000000 100%)'
@@ -761,9 +764,26 @@ async function installDesktopUpdate() {
 function sendFeedbackEmail() {
   const msg = (document.getElementById('feedbackInput')?.value || '').trim();
   const user = state.userName || 'Moon Tune User';
-  const subject = encodeURIComponent(`[Moon Tune v4.6.0] Góp ý từ ${user}`);
-  const body = encodeURIComponent(`${msg}\n\n---\nMoon Tune v4.6.0 (Windows)`);
+  const subject = encodeURIComponent(`[Moon Tune v4.7.0] Góp ý từ ${user}`);
+  const body = encodeURIComponent(`${msg}\n\n---\nMoon Tune v4.7.0 (Windows)`);
   window.location.href = `mailto:starsky.twostepfromhell@gmail.com?subject=${subject}&body=${body}`;
+}
+
+let fpVolHideTimer = null;
+function toggleFpVolume() {
+  const wrap = document.getElementById('fpVolWrap');
+  if (!wrap) return;
+  const open = wrap.style.display === 'flex';
+  wrap.style.display = open ? 'none' : 'flex';
+  clearTimeout(fpVolHideTimer);
+  if (!open) resetFpVolumeTimer();
+}
+function resetFpVolumeTimer() {
+  clearTimeout(fpVolHideTimer);
+  fpVolHideTimer = setTimeout(() => {
+    const wrap = document.getElementById('fpVolWrap');
+    if (wrap) wrap.style.display = 'none';
+  }, 3000);
 }
 
 function saveUserName(val) {
@@ -1581,6 +1601,7 @@ function renderMain(loading = false) {
     const initial = (dispName[0] || 'M').toUpperCase();
     const activeTheme = THEMES[state.themeId] || THEMES.midnight;
     const themeName = th => state.lang === 'zh' ? (th.zh || th.vi) : (state.lang === 'en' ? th.en : th.vi);
+    const themeDesc = th => state.lang === 'zh' ? (th.descZh || th.descVi) : (state.lang === 'en' ? th.descEn : th.descVi);
     const themeCards = Object.values(THEMES).map(th => {
       const active = state.themeId === th.id;
       return `
@@ -1592,7 +1613,7 @@ function renderMain(loading = false) {
             </div>
             <div>
               <div style="font-weight:700;font-size:14px;color:${active ? 'var(--green)' : 'var(--text)'};">${themeName(th)}</div>
-              <div style="font-size:12px;color:var(--muted);">${state.lang === 'en' ? th.descEn : th.descVi}</div>
+              <div style="font-size:12px;color:var(--muted);">${themeDesc(th)}</div>
             </div>
           </div>
           ${active ? '<span style="color:var(--green);font-weight:900;">✓</span>' : ''}
@@ -1608,49 +1629,43 @@ function renderMain(loading = false) {
           <span style="position:absolute;right:-2px;bottom:-2px;background:var(--green);color:var(--on-accent);width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;">📷</span>
           <input type="file" accept="image/*" style="display:none;" onchange="uploadAvatarFile(this.files[0])" />
         </label>
-        <div>
+        <div style="flex:1;min-width:0;">
           <div style="color:var(--muted);font-size:13px;">${t('greeting')},</div>
-          <div style="font-size:24px;font-weight:800;">${esc(dispName)}</div>
-          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.6 • Windows & Android</div>
+          <div style="font-size:24px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(dispName)}</div>
+          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.7 • Windows & Android</div>
         </div>
+        <button class="icon-btn" style="background:var(--elevated);color:var(--green);width:40px;height:40px;display:flex;align-items:center;justify-content:center;" title="${t('nameLabel')}" onclick="const n=prompt('${t('nameLabel')}', state.userName); if(n!==null && n.trim()) saveUserName(n);">✏️</button>
       </div>
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-          <div class="section-title" style="margin:0;">✨ ${state.lang === 'en' ? 'Comet Edge Light' : 'Viền ánh sáng sao băng'}</div>
+          <div class="section-title" style="margin:0;">✨ ${state.lang === 'zh' ? '流星边框光效' : state.lang === 'en' ? 'Comet Edge Light' : 'Viền ánh sáng sao băng'}</div>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;">
             <input type="checkbox" ${state.edgeEnabled ? 'checked' : ''} onchange="setEdgeEnabled(this.checked)" style="accent-color:var(--green);width:16px;height:16px;" />
-            <span>${state.edgeEnabled ? (state.lang === 'en' ? 'On' : 'Bật') : (state.lang === 'en' ? 'Off' : 'Tắt')}</span>
+            <span>${state.edgeEnabled ? (state.lang === 'zh' ? '开启' : state.lang === 'en' ? 'On' : 'Bật') : (state.lang === 'zh' ? '关闭' : state.lang === 'en' ? 'Off' : 'Tắt')}</span>
           </label>
         </div>
         ${state.edgeEnabled ? `
           <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;">
-            <span>${state.lang === 'en' ? 'Speed' : 'Tốc độ chạy'}</span>
+            <span>${state.lang === 'zh' ? '运行速度' : state.lang === 'en' ? 'Speed' : 'Tốc độ chạy'}</span>
             <span id="edgeSpeedLbl" style="color:var(--green);font-weight:700;">${state.edgeSpeed.toFixed(1)}x</span>
           </div>
           <input type="range" class="seek-slider" min="0.5" max="2.5" step="0.1" value="${state.edgeSpeed}" oninput="setEdgeSpeed(this.value)" style="margin-bottom:10px;" />
           <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;">
-            <span>${state.lang === 'en' ? 'Thickness' : 'Độ mỏng / dày viền'}</span>
+            <span>${state.lang === 'zh' ? '光条粗细' : state.lang === 'en' ? 'Thickness' : 'Độ mỏng / dày viền'}</span>
             <span id="edgeThickLbl" style="color:var(--amber);font-weight:700;">${state.edgeThickness.toFixed(1)} px</span>
           </div>
           <input type="range" class="seek-slider" min="2" max="8" step="0.5" value="${state.edgeThickness}" oninput="setEdgeThickness(this.value)" style="accent-color:var(--amber);" />
         ` : ''}
       </div>
       <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-        <span style="font-size:14px;font-weight:700;">🔄 ${state.lang === 'en' ? 'Software Updates' : 'Cập nhật phần mềm'}</span>
-        <button class="btn-outline" onclick="checkDesktopUpdate(false)">${state.lang === 'en' ? 'Check for Updates' : 'Kiểm tra cập nhật'}</button>
+        <span style="font-size:14px;font-weight:700;">🔄 ${state.lang === 'zh' ? '软件更新' : state.lang === 'en' ? 'Software Updates' : 'Cập nhật phần mềm'}</span>
+        <button class="btn-outline" onclick="checkDesktopUpdate(false)">${state.lang === 'zh' ? '检查更新' : state.lang === 'en' ? 'Check for Updates' : 'Kiểm tra cập nhật'}</button>
       </div>
       <div class="card">
-        <div class="section-title">✉️ ${state.lang === 'en' ? 'Feedback & Suggestions' : 'Góp ý & Báo lỗi'}</div>
+        <div class="section-title">✉️ ${state.lang === 'zh' ? '反馈与建议' : state.lang === 'en' ? 'Feedback & Suggestions' : 'Góp ý & Báo lỗi'}</div>
         <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">starsky.twostepfromhell@gmail.com</div>
-        <textarea class="input" id="feedbackInput" rows="3" style="width:100%;border-radius:12px;resize:vertical;margin-bottom:8px;" placeholder="${state.lang === 'en' ? 'Write your feedback...' : 'Nhập nội dung góp ý của bạn...'}"></textarea>
-        <button class="btn" onclick="sendFeedbackEmail()">${state.lang === 'en' ? 'Send Feedback Email' : 'Gửi Email góp ý'}</button>
-      </div>
-      <div class="card">
-        <div class="section-title">👤 ${t('nameLabel')}</div>
-        <div style="display:flex;gap:8px;">
-          <input class="input" id="profileNameInput" value="${esc(state.userName)}" placeholder="${t('nameLabel')}" />
-          <button class="btn" onclick="saveUserName(document.getElementById('profileNameInput').value)">${t('saveName')}</button>
-        </div>
+        <textarea class="input" id="feedbackInput" rows="3" style="width:100%;border-radius:12px;resize:vertical;margin-bottom:8px;" placeholder="${state.lang === 'zh' ? '请输入您的建议或反馈...' : state.lang === 'en' ? 'Write your feedback...' : 'Nhập nội dung góp ý của bạn...'}"></textarea>
+        <button class="btn" onclick="sendFeedbackEmail()">${state.lang === 'zh' ? '发送反馈邮件' : state.lang === 'en' ? 'Send Feedback Email' : 'Gửi Email góp ý'}</button>
       </div>
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
@@ -1665,7 +1680,7 @@ function renderMain(loading = false) {
             </div>
             <div>
               <div style="font-weight:700;font-size:14px;color:var(--green);">${themeName(activeTheme)}</div>
-              <div style="font-size:12px;color:var(--muted);">${state.lang === 'en' ? activeTheme.descEn : activeTheme.descVi}</div>
+              <div style="font-size:12px;color:var(--muted);">${themeDesc(activeTheme)}</div>
             </div>
           </div>
           <span style="color:var(--green);font-weight:900;font-size:14px;">${state.themeDropdownOpen ? '▲' : '▼'}</span>

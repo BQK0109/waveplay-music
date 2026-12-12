@@ -100,6 +100,15 @@ private val RADIO_CATEGORIES_EN = listOf(
     "pop" to "Global Pop"
 )
 
+private val RADIO_CATEGORIES_ZH = listOf(
+    "vn" to "热门电台",
+    "lofi" to "深夜轻音",
+    "chill" to "舒缓放松",
+    "jazz" to "夜间爵士",
+    "acoustic" to "原声吉他",
+    "pop" to "全球流行"
+)
+
 private val PODCAST_TOPICS_VI = listOf(
     "Podcast Việt" to "podcast việt nam",
     "Chữa lành" to "chữa lành tâm hồn",
@@ -116,6 +125,14 @@ private val PODCAST_TOPICS_EN = listOf(
     "English" to "learn english podcast"
 )
 
+private val PODCAST_TOPICS_ZH = listOf(
+    "华语播客" to "中文播客",
+    "治愈放松" to "治愈 冥想",
+    "睡前故事" to "睡前故事",
+    "科技资讯" to "科技 播客",
+    "学英语" to "learn english podcast"
+)
+
 @Composable
 fun RadioSectionContent(
     language: String,
@@ -128,7 +145,11 @@ fun RadioSectionContent(
     onPlayStation: (Int) -> Unit,
     onAddToPlaylist: (Track) -> Unit
 ) {
-    val categories = if (language == "en") RADIO_CATEGORIES_EN else RADIO_CATEGORIES_VI
+    val categories = when (language) {
+        "en" -> RADIO_CATEGORIES_EN
+        "zh" -> RADIO_CATEGORIES_ZH
+        else -> RADIO_CATEGORIES_VI
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         LazyRow(
@@ -171,7 +192,11 @@ fun RadioSectionContent(
                         Icon(Icons.Default.Radio, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(48.dp))
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = if (language == "en") "No radio stations loaded." else "Chưa tải được kênh Radio.",
+                            text = when (language) {
+                                "en" -> "No radio stations loaded."
+                                "zh" -> "暂无可用的电台频道。"
+                                else -> "Chưa tải được kênh Radio."
+                            },
                             color = TextSecondary
                         )
                     }
@@ -270,7 +295,11 @@ fun PodcastSectionContent(
     onPlayEpisode: (Int) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
-    val topics = if (language == "en") PODCAST_TOPICS_EN else PODCAST_TOPICS_VI
+    val topics = when (language) {
+        "en" -> PODCAST_TOPICS_EN
+        "zh" -> PODCAST_TOPICS_ZH
+        else -> PODCAST_TOPICS_VI
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (selectedShow != null) {
@@ -309,7 +338,11 @@ fun PodcastSectionContent(
             } else if (episodes.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (language == "en") "No episodes found in this feed." else "Không tìm thấy tập phát nào.",
+                        text = when (language) {
+                            "en" -> "No episodes found in this feed."
+                            "zh" -> "未找到任何播客节目。"
+                            else -> "Không tìm thấy tập phát nào."
+                        },
                         color = TextSecondary
                     )
                 }
@@ -382,9 +415,15 @@ fun PodcastSectionContent(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             placeholder = {
-                Text(if (language == "en") "Search full free podcasts..." else "Tìm kênh Podcast miễn phí...")
+                Text(
+                    when (language) {
+                        "en" -> "Search full free podcasts..."
+                        "zh" -> "搜索免费播客..."
+                        else -> "Tìm kênh Podcast miễn phí..."
+                    }
+                )
             },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentViolet) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = LocalAppPalette.current.accent) },
             trailingIcon = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (query.isNotEmpty()) {
@@ -398,7 +437,15 @@ fun PodcastSectionContent(
                             onSearch(null)
                         }
                     ) {
-                        Text(if (language == "en") "Go" else "Tìm", color = AccentViolet, fontWeight = FontWeight.Bold)
+                        Text(
+                            when (language) {
+                                "en" -> "Go"
+                                "zh" -> "搜索"
+                                else -> "Tìm"
+                            },
+                            color = LocalAppPalette.current.accent,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             },
@@ -528,7 +575,11 @@ fun EqualizerDialog(
                     Icon(Icons.Default.Equalizer, contentDescription = null, tint = p.accent)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (language == "en") "Equalizer & Bass" else "Bộ chỉnh âm EQ",
+                        text = when (language) {
+                            "en" -> "Equalizer & Bass"
+                            "zh" -> "均衡器与低音"
+                            else -> "Bộ chỉnh âm EQ"
+                        },
                         fontWeight = FontWeight.Bold,
                         color = p.textPrimary
                     )
@@ -602,7 +653,11 @@ fun EqualizerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (language == "en") "Bass Boost" else "Tăng âm trầm (Bass)",
+                        text = when (language) {
+                            "en" -> "Bass Boost"
+                            "zh" -> "低音增强"
+                            else -> "Tăng âm trầm (Bass)"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = p.textPrimary
                     )
@@ -624,7 +679,15 @@ fun EqualizerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(if (language == "en") "Done" else "Xong", color = p.accent, fontWeight = FontWeight.Bold)
+                Text(
+                    when (language) {
+                        "en" -> "Done"
+                        "zh" -> "完成"
+                        else -> "Xong"
+                    },
+                    color = p.accent,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     )
@@ -775,7 +838,11 @@ fun SleepTimerDialog(
                 Icon(Icons.Default.Bedtime, contentDescription = null, tint = p.accent)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (language == "en") "Sleep Timer" else "Hẹn giờ tắt nhạc",
+                    text = when (language) {
+                        "en" -> "Sleep Timer"
+                        "zh" -> "睡眠定时"
+                        else -> "Hẹn giờ tắt nhạc"
+                    },
                     fontWeight = FontWeight.Bold,
                     color = p.textPrimary
                 )
@@ -787,10 +854,10 @@ fun SleepTimerDialog(
                     val m = remainingSec / 60
                     val s = remainingSec % 60
                     Text(
-                        text = if (language == "en") {
-                            "Stopping in %d:%02d".format(m, s)
-                        } else {
-                            "Sẽ tạm dừng sau %d:%02d".format(m, s)
+                        text = when (language) {
+                            "en" -> "Stopping in %d:%02d".format(m, s)
+                            "zh" -> "将在 %d:%02d 后暂停".format(m, s)
+                            else -> "Sẽ tạm dừng sau %d:%02d".format(m, s)
                         },
                         color = p.accent,
                         fontWeight = FontWeight.Bold
@@ -798,8 +865,16 @@ fun SleepTimerDialog(
                 }
                 options.forEach { min ->
                     val label = when {
-                        min == 0 -> if (language == "en") "Turn Off Timer" else "Tắt hẹn giờ"
-                        else -> if (language == "en") "$min minutes" else "$min phút"
+                        min == 0 -> when (language) {
+                            "en" -> "Turn Off Timer"
+                            "zh" -> "关闭定时"
+                            else -> "Tắt hẹn giờ"
+                        }
+                        else -> when (language) {
+                            "en" -> "$min minutes"
+                            "zh" -> "$min 分钟"
+                            else -> "$min phút"
+                        }
                     }
                     Surface(
                         color = p.surface,
@@ -823,7 +898,14 @@ fun SleepTimerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(if (language == "en") "Close" else "Đóng", color = p.textSecondary)
+                Text(
+                    when (language) {
+                        "en" -> "Close"
+                        "zh" -> "关闭"
+                        else -> "Đóng"
+                    },
+                    color = p.textSecondary
+                )
             }
         }
     )
@@ -841,7 +923,11 @@ fun QueuePageContent(
     if (queueTracks.isEmpty()) {
         Box(modifier = modifier.padding(24.dp), contentAlignment = Alignment.Center) {
             Text(
-                text = if (language == "en") "Queue is empty." else "Hàng đợi phát đang trống.",
+                text = when (language) {
+                    "en" -> "Queue is empty."
+                    "zh" -> "播放列表为空。"
+                    else -> "Hàng đợi phát đang trống."
+                },
                 color = p.textSecondary,
                 textAlign = TextAlign.Center
             )

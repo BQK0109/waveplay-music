@@ -14,8 +14,8 @@ android {
         applicationId = "com.waveplay.music"
         minSdk = 26
         targetSdk = 34
-        versionCode = 17
-        versionName = "4.6.0"
+        versionCode = 18
+        versionName = "4.7.0"
 
         vectorDrawables {
             useSupportLibrary = true

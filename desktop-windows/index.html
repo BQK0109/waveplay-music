@@ -407,8 +407,17 @@
         <button class="play-circle" style="width:58px;height:58px;font-size:22px;" id="fpPlayBtn" onclick="togglePlay()">▶</button>
         <button class="icon-btn" style="color:var(--text);font-size:24px;" onclick="nextTrack()">⏭</button>
         <button class="icon-btn" id="fpRepeatBtn" onclick="cycleRepeat()">🔁</button>
-        <button class="pill" id="fpSpeedBtn" style="padding:5px 10px;font-size:12px;" onclick="cyclePlaybackSpeed()">1.0x</button>
+        <button class="pill" id="fpSpeedBtn" style="padding:5px 10px;font-size:12px;" onclick="toggleSpeedPanel()">1.0x</button>
         <button class="icon-btn" style="color:var(--amber);" onclick="cycleSleepTimer()" title="Sleep Timer">🌙</button>
+      </div>
+      <div id="fpSpeedPanel" style="display:none;margin-top:12px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12px;">
+          <span style="color:var(--muted);" id="fpSpeedSlowLbl">← Chậm dần</span>
+          <span id="fpSpeedBadge" style="color:var(--green);font-weight:800;">0 • 1.0x</span>
+          <span style="color:var(--muted);" id="fpSpeedFastLbl">Nhanh dần →</span>
+        </div>
+        <input type="range" class="seek-slider" id="fpSpeedSlider" min="0" max="12" step="1" value="6" oninput="setSymmetricSpeedByIndex(this.value)" />
+        <div id="fpSpeedTicks" style="display:flex;justify-content:space-between;gap:4px;margin-top:8px;overflow-x:auto;"></div>
       </div>
     </div>
   </div>
@@ -639,15 +648,61 @@ function applyEdgeLightSettings() {
   edge.classList.toggle('playing', Boolean(state.edgeEnabled && playingNow));
 }
 
-function cyclePlaybackSpeed() {
-  const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
-  const idx = speeds.findIndex(s => Math.abs(s - state.playbackSpeed) < 0.02);
-  const next = speeds[(idx + 1) % speeds.length];
-  state.playbackSpeed = next;
-  audio.playbackRate = next;
+const SYMMETRIC_SPEED_STEPS = [
+  { level: -3.0, speed: 0.50 },
+  { level: -2.5, speed: 0.58 },
+  { level: -2.0, speed: 0.67 },
+  { level: -1.5, speed: 0.75 },
+  { level: -1.0, speed: 0.83 },
+  { level: -0.5, speed: 0.92 },
+  { level:  0.0, speed: 1.00 },
+  { level:  0.5, speed: 1.25 },
+  { level:  1.0, speed: 1.50 },
+  { level:  1.5, speed: 1.75 },
+  { level:  2.0, speed: 2.00 },
+  { level:  2.5, speed: 2.50 },
+  { level:  3.0, speed: 3.00 }
+];
+state.speedStepIdx = 6;
+
+function renderSpeedTicks() {
+  const wrap = document.getElementById('fpSpeedTicks');
+  if (!wrap) return;
+  const step = SYMMETRIC_SPEED_STEPS[state.speedStepIdx] || SYMMETRIC_SPEED_STEPS[6];
+  const lvlTxt = step.level === 0 ? '0' : (step.level > 0 ? `+${step.level.toFixed(1)}` : step.level.toFixed(1));
+  const spdTxt = `${parseFloat(step.speed.toFixed(2))}x`;
+  const badge = document.getElementById('fpSpeedBadge');
+  if (badge) badge.textContent = `${lvlTxt} • ${spdTxt}`;
+  const slowL = document.getElementById('fpSpeedSlowLbl');
+  const fastL = document.getElementById('fpSpeedFastLbl');
+  if (slowL) slowL.textContent = state.lang === 'zh' ? '← 慢速' : state.lang === 'en' ? '← Slower' : '← Chậm dần';
+  if (fastL) fastL.textContent = state.lang === 'zh' ? '快速 →' : state.lang === 'en' ? 'Faster →' : 'Nhanh dần →';
+  const slider = document.getElementById('fpSpeedSlider');
+  if (slider) slider.value = state.speedStepIdx;
+  wrap.innerHTML = SYMMETRIC_SPEED_STEPS.map((st, i) => {
+    const active = i === state.speedStepIdx;
+    const lbl = st.level === 0 ? '0' : Math.abs(st.level).toFixed(1);
+    return `<button onclick="setSymmetricSpeedByIndex(${i})" style="border:none;border-radius:10px;padding:5px 7px;font-size:12px;font-weight:${active || st.level === 0 ? '800' : '600'};cursor:pointer;background:${active ? 'var(--green)' : 'var(--elevated)'};color:${active ? 'var(--on-accent)' : st.level === 0 ? 'var(--green)' : 'var(--text)'};">${lbl}</button>`;
+  }).join('');
+}
+
+function toggleSpeedPanel() {
+  const panel = document.getElementById('fpSpeedPanel');
+  if (!panel) return;
+  const isOpen = panel.style.display === 'block';
+  panel.style.display = isOpen ? 'none' : 'block';
+  if (!isOpen) renderSpeedTicks();
+}
+
+function setSymmetricSpeedByIndex(idx) {
+  const i = Math.max(0, Math.min(SYMMETRIC_SPEED_STEPS.length - 1, Number(idx)));
+  state.speedStepIdx = i;
+  const step = SYMMETRIC_SPEED_STEPS[i];
+  state.playbackSpeed = step.speed;
+  audio.playbackRate = step.speed;
   const btn = document.getElementById('fpSpeedBtn');
-  if (btn) btn.textContent = next + 'x';
-  toast(`${state.lang === 'zh' ? '播放倍速' : state.lang === 'en' ? 'Speed' : 'Tốc độ'}: ${next}x`);
+  if (btn) btn.textContent = `${parseFloat(step.speed.toFixed(2))}x`;
+  renderSpeedTicks();
 }
 
 function uploadAvatarFile(file) {

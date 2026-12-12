@@ -735,6 +735,22 @@ fun DotSlider(
     )
 }
 
+private val SYMMETRIC_SPEED_STEPS = listOf(
+    -3.0f to 0.50f,
+    -2.5f to 0.58f,
+    -2.0f to 0.67f,
+    -1.5f to 0.75f,
+    -1.0f to 0.83f,
+    -0.5f to 0.92f,
+    0.0f to 1.00f,
+    0.5f to 1.25f,
+    1.0f to 1.50f,
+    1.5f to 1.75f,
+    2.0f to 2.00f,
+    2.5f to 2.50f,
+    3.0f to 3.00f
+)
+
 @Composable
 fun PlaybackSpeedDialog(
     language: String,
@@ -743,12 +759,22 @@ fun PlaybackSpeedDialog(
     onSelectSpeed: (Float) -> Unit
 ) {
     val p = LocalAppPalette.current
-    val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+    val currentStepIndex = SYMMETRIC_SPEED_STEPS.indices.minByOrNull { idx ->
+        kotlin.math.abs(SYMMETRIC_SPEED_STEPS[idx].second - currentSpeed)
+    } ?: 6
+    val (activeLevel, activeRealSpeed) = SYMMETRIC_SPEED_STEPS[currentStepIndex]
+
+    val activeLevelLabel = when {
+        activeLevel == 0f -> "0"
+        activeLevel > 0f -> "+${"%.1f".format(java.util.Locale.US, activeLevel)}"
+        else -> "${"%.1f".format(java.util.Locale.US, activeLevel)}"
+    }
+    val realSpeedText = "${"%.2f".format(java.util.Locale.US, activeRealSpeed).trimEnd('0').trimEnd('.')}x"
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.elevated,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Speed, contentDescription = null, tint = p.accent)
@@ -765,40 +791,107 @@ fun PlaybackSpeedDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                speeds.forEach { spd ->
-                    val selected = kotlin.math.abs(currentSpeed - spd) < 0.02f
-                    val label = when {
-                        spd == 1.0f && language == "en" -> "1.0x (Normal)"
-                        spd == 1.0f && language == "zh" -> "1.0x (正常)"
-                        spd == 1.0f -> "1.0x (Bình thường)"
-                        else -> "${spd}x"
-                    }
-                    Surface(
-                        color = if (selected) p.accent.copy(alpha = 0.2f) else p.surface,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onSelectSpeed(spd)
-                                onDismiss()
-                            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Current level badge
+                Surface(
+                    color = p.accent.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Text(
+                            text = activeLevelLabel,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = p.accent
+                        )
+                        Text(
+                            text = when {
+                                activeLevel == 0f && language == "en" -> "• Normal ($realSpeedText)"
+                                activeLevel == 0f && language == "zh" -> "• 正常 ($realSpeedText)"
+                                activeLevel == 0f -> "• Bình thường ($realSpeedText)"
+                                activeLevel < 0f && language == "en" -> "• Slower ($realSpeedText)"
+                                activeLevel < 0f && language == "zh" -> "• 放慢 ($realSpeedText)"
+                                activeLevel < 0f -> "• Chậm hơn ($realSpeedText)"
+                                language == "en" -> "• Faster ($realSpeedText)"
+                                language == "zh" -> "• 加快 ($realSpeedText)"
+                                else -> "• Nhanh hơn ($realSpeedText)"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = p.textPrimary
+                        )
+                    }
+                }
+
+                // Direction labels: Slow <- 0 -> Fast
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = when (language) {
+                            "en" -> "← Slower"
+                            "zh" -> "← 慢速"
+                            else -> "← Chậm dần"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.textSecondary
+                    )
+                    Text(
+                        text = "0",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = p.accent
+                    )
+                    Text(
+                        text = when (language) {
+                            "en" -> "Faster →"
+                            "zh" -> "快速 →"
+                            else -> "Nhanh dần →"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.textSecondary
+                    )
+                }
+
+                // Smooth symmetric DotSlider across the 13 steps (index 0..12)
+                DotSlider(
+                    value = currentStepIndex.toFloat(),
+                    onValueChange = { raw ->
+                        val snapped = kotlin.math.round(raw).toInt().coerceIn(0, SYMMETRIC_SPEED_STEPS.lastIndex)
+                        onSelectSpeed(SYMMETRIC_SPEED_STEPS[snapped].second)
+                    },
+                    valueRange = 0f..SYMMETRIC_SPEED_STEPS.lastIndex.toFloat(),
+                    accentColor = p.accent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Symmetric clickable tick bar: 3.0 2.5 2.0 1.5 1.0 0.5 0 0.5 1.0 1.5 2.0 2.5 3.0
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    itemsIndexed(SYMMETRIC_SPEED_STEPS) { idx, (level, realSpeed) ->
+                        val selected = idx == currentStepIndex
+                        val tickLabel = if (level == 0f) "0" else "%.1f".format(java.util.Locale.US, kotlin.math.abs(level))
+                        Surface(
+                            color = if (selected) p.accent else p.surface,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.clickable { onSelectSpeed(realSpeed) }
                         ) {
                             Text(
-                                text = label,
-                                color = if (selected) p.accent else p.textPrimary,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                text = tickLabel,
+                                color = if (selected) p.onAccent else if (level == 0f) p.accent else p.textPrimary,
+                                fontWeight = if (selected || level == 0f) FontWeight.ExtraBold else FontWeight.Medium,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             )
-                            if (selected) {
-                                Text("✓", color = p.accent, fontWeight = FontWeight.ExtraBold)
-                            }
                         }
                     }
                 }
@@ -808,12 +901,27 @@ fun PlaybackSpeedDialog(
             TextButton(onClick = onDismiss) {
                 Text(
                     text = when (language) {
-                        "en" -> "Close"
-                        "zh" -> "关闭"
-                        else -> "Đóng"
+                        "en" -> "Done"
+                        "zh" -> "完成"
+                        else -> "Xong"
                     },
-                    color = p.textSecondary
+                    color = p.accent,
+                    fontWeight = FontWeight.Bold
                 )
+            }
+        },
+        dismissButton = {
+            if (activeLevel != 0f) {
+                TextButton(onClick = { onSelectSpeed(1.0f) }) {
+                    Text(
+                        text = when (language) {
+                            "en" -> "Reset 0"
+                            "zh" -> "重置为 0"
+                            else -> "Về 0 (1.0x)"
+                        },
+                        color = p.textSecondary
+                    )
+                }
             }
         }
     )

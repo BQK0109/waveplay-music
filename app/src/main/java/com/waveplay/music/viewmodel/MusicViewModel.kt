@@ -880,7 +880,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        val clamped = speed.coerceIn(0.5f, 2.0f)
+        val clamped = speed.coerceIn(0.5f, 3.0f)
         mediaController?.setPlaybackSpeed(clamped)
         _uiState.update { it.copy(playbackSpeed = clamped) }
     }

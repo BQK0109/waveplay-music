@@ -682,8 +682,10 @@ function renderSpeedTicks() {
   wrap.innerHTML = SYMMETRIC_SPEED_STEPS.map((st, i) => {
     const active = i === state.speedStepIdx;
     const lbl = st.level === 0 ? '0' : Math.abs(st.level).toFixed(1);
-    return `<button onclick="setSymmetricSpeedByIndex(${i})" style="border:none;border-radius:10px;padding:5px 7px;font-size:12px;font-weight:${active || st.level === 0 ? '800' : '600'};cursor:pointer;background:${active ? 'var(--green)' : 'var(--elevated)'};color:${active ? 'var(--on-accent)' : st.level === 0 ? 'var(--green)' : 'var(--text)'};">${lbl}</button>`;
+    return `<button id="spdTick_${i}" onclick="setSymmetricSpeedByIndex(${i})" style="flex-shrink:0;min-width:36px;border:none;border-radius:10px;padding:5px 7px;font-size:12px;font-weight:${active || st.level === 0 ? '800' : '600'};cursor:pointer;background:${active ? 'var(--green)' : 'var(--elevated)'};color:${active ? 'var(--on-accent)' : st.level === 0 ? 'var(--green)' : 'var(--text)'};">${lbl}</button>`;
   }).join('');
+  const activeBtn = document.getElementById('spdTick_' + state.speedStepIdx);
+  if (activeBtn && activeBtn.scrollIntoView) activeBtn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
 }
 
 function toggleSpeedPanel() {

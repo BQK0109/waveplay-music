@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +55,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -872,8 +874,19 @@ fun PlaybackSpeedDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Symmetric clickable tick bar: 3.0 2.5 2.0 1.5 1.0 0.5 0 0.5 1.0 1.5 2.0 2.5 3.0
+                // Symmetric clickable tick bar: 3.0 2.5 2.0 1.5 1.0 0.5 [0] 0.5 1.0 1.5 2.0 2.5 3.0
+                val tickListState = rememberLazyListState(
+                    initialFirstVisibleItemIndex = (currentStepIndex - 2).coerceIn(0, SYMMETRIC_SPEED_STEPS.lastIndex)
+                )
+                LaunchedEffect(currentStepIndex) {
+                    tickListState.animateScrollToItem(
+                        index = (currentStepIndex - 2).coerceIn(0, SYMMETRIC_SPEED_STEPS.lastIndex)
+                    )
+                }
+
                 LazyRow(
+                    state = tickListState,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -883,15 +896,22 @@ fun PlaybackSpeedDialog(
                         Surface(
                             color = if (selected) p.accent else p.surface,
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.clickable { onSelectSpeed(realSpeed) }
+                            modifier = Modifier
+                                .width(44.dp)
+                                .clickable { onSelectSpeed(realSpeed) }
                         ) {
-                            Text(
-                                text = tickLabel,
-                                color = if (selected) p.onAccent else if (level == 0f) p.accent else p.textPrimary,
-                                fontWeight = if (selected || level == 0f) FontWeight.ExtraBold else FontWeight.Medium,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = tickLabel,
+                                    color = if (selected) p.onAccent else if (level == 0f) p.accent else p.textPrimary,
+                                    fontWeight = if (selected || level == 0f) FontWeight.ExtraBold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }

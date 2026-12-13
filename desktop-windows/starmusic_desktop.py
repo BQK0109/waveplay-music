@@ -1,3 +1,4 @@
+import ctypes
 import html
 import http.cookiejar
 import json
@@ -13,7 +14,7 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
 
-APP_VERSION = "5.0.1"
+APP_VERSION = "5.0.2"
 GITHUB_REPO = "BQK0109/waveplay-music"
 
 AUDIO_EXTS = {"mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "wma"}
@@ -245,9 +246,43 @@ def start_proxy_server() -> int:
     raise RuntimeError("Could not start local server")
 
 
+def _hex_to_colorref(hex_color: str) -> int:
+    s = (hex_color or "").strip().lstrip("#")
+    if len(s) != 6:
+        return 0x0020110B
+    r = int(s[0:2], 16)
+    g = int(s[2:4], 16)
+    b = int(s[4:6], 16)
+    return (b << 16) | (g << 8) | r
+
+
+def apply_windows_titlebar_color(bg_hex: str, text_hex: str, is_light: bool, title: str = "Moon Tune") -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        hwnd = ctypes.windll.user32.FindWindowW(None, title)
+        if not hwnd:
+            hwnd = ctypes.windll.user32.GetForegroundWindow()
+        if not hwnd:
+            return
+        dwmapi = ctypes.windll.dwmapi
+        dark_val = ctypes.c_int(0 if is_light else 1)
+        dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark_val), ctypes.sizeof(dark_val))
+        caption_val = ctypes.c_int(_hex_to_colorref(bg_hex))
+        dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption_val), ctypes.sizeof(caption_val))
+        text_val = ctypes.c_int(_hex_to_colorref(text_hex))
+        dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text_val), ctypes.sizeof(text_val))
+    except Exception:
+        pass
+
+
 class DesktopApi:
     def __init__(self):
         self.window = None
+
+    def set_titlebar_theme(self, bg_hex: str, text_hex: str, is_light: bool = False) -> dict:
+        apply_windows_titlebar_color(bg_hex, text_hex, bool(is_light), "Moon Tune")
+        return {"ok": True}
 
     def get_proxy_port(self) -> int:
         return PROXY_PORT
@@ -494,7 +529,7 @@ def main() -> None:
         background_color="#0F172A",
     )
     api.window = win
-    webview.start()
+    webview.start(func=lambda: apply_windows_titlebar_color("#0B1120", "#F8FAFC", False, "Moon Tune"))
 
 
 if __name__ == "__main__":

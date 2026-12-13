@@ -1,3 +1,4 @@
+import ctypes
 import os
 import shutil
 import subprocess
@@ -6,7 +7,7 @@ import winreg
 import webview
 
 APP_NAME = "Moon Tune"
-APP_VERSION = "5.0.1"
+APP_VERSION = "5.0.2"
 PUBLISHER = "Moon Tune"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MoonTune"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -191,7 +192,17 @@ def main():
         js_api=api,
     )
     api.window = window
-    webview.start(debug=False)
+    def _style_setup_bar():
+        try:
+            hwnd = ctypes.windll.user32.FindWindowW(None, f"{APP_NAME} Setup")
+            if hwnd:
+                dark = ctypes.c_int(1)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
+                cap = ctypes.c_int(0x000B0A08)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(cap), ctypes.sizeof(cap))
+        except Exception:
+            pass
+    webview.start(func=_style_setup_bar, debug=False)
 
 
 if __name__ == "__main__":

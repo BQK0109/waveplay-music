@@ -1044,6 +1044,7 @@ function applyTheme(id, notify = false) {
   r.setProperty('--border', th.border);
   r.setProperty('--on-accent', th.onAccent);
   r.setProperty('--modal-bg', th.modalBg);
+  syncWindowTitlebar(th);
   if (notify) {
     renderMain();
     const label = state.lang === 'zh' ? th.zh : (state.lang === 'en' ? th.en : th.vi);
@@ -2192,7 +2193,15 @@ updateChrome();
 renderMain();
 renderRightPanel();
 
+function syncWindowTitlebar(th) {
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.set_titlebar_theme) {
+    const isLight = th.id === 'light' || th.id === 'wabisabi';
+    window.pywebview.api.set_titlebar_theme(th.sidebar || th.bg, th.text, isLight).catch(() => {});
+  }
+}
+
 window.addEventListener('pywebviewready', () => {
+  syncWindowTitlebar(THEMES[state.themeId] || THEMES.midnight);
   if (state.savedLocalFolder) scanLocalPcFolder(state.savedLocalFolder, true);
   if (state.savedDriveFolder) syncSavedDriveFolder(state.savedDriveFolder, true);
   setTimeout(() => checkDesktopUpdate(true), 2200);

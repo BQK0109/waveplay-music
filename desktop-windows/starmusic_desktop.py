@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
 
-APP_VERSION = "4.8.1"
+APP_VERSION = "5.0.0"
 GITHUB_REPO = "BQK0109/waveplay-music"
 
 AUDIO_EXTS = {"mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "wma"}
@@ -121,14 +121,82 @@ class AudioProxyHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+    def _stream_file(self, file_path: str, ext_hint: str):
+        file_size = os.path.getsize(file_path)
+        with open(file_path, "rb") as f:
+            prefix = f.read(32)
+        mime = sniff_mime(prefix, ext_hint)
+
+        range_header = self.headers.get("Range")
+        if range_header and range_header.startswith("bytes="):
+            spec = range_header.replace("bytes=", "").split(",")[0].strip()
+            start_s, end_s = spec.split("-", 1)
+            start = int(start_s) if start_s else 0
+            end = int(end_s) if end_s else file_size - 1
+            end = min(end, file_size - 1)
+            length = max(0, end - start + 1)
+
+            self.send_response(206)
+            self.send_header("Content-Type", mime)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+            self.send_header("Content-Length", str(length))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+
+            with open(file_path, "rb") as f:
+                f.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = f.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(file_size))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+
+            with open(file_path, "rb") as f:
+                while True:
+                    chunk = f.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+        params = urllib.parse.parse_qs(parsed.query)
+
+        if parsed.path == "/local-stream":
+            raw_path = (params.get("path") or [""])[0].strip()
+            if not raw_path or not os.path.isfile(raw_path):
+                self.send_response(404)
+                self.end_headers()
+                return
+            ext_hint = raw_path.rsplit(".", 1)[-1].lower() if "." in raw_path else "mp3"
+            if ext_hint not in AUDIO_EXTS:
+                self.send_response(403)
+                self.end_headers()
+                return
+            try:
+                self._stream_file(raw_path, ext_hint)
+            except Exception as exc:
+                self.send_response(500)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(str(exc).encode("utf-8", errors="ignore"))
+            return
+
         if parsed.path != "/drive-stream":
             self.send_response(404)
             self.end_headers()
             return
 
-        params = urllib.parse.parse_qs(parsed.query)
         file_id = (params.get("id") or [""])[0].strip()
         ext_hint = (params.get("ext") or ["mp3"])[0].strip()
         if not file_id:
@@ -138,51 +206,7 @@ class AudioProxyHandler(BaseHTTPRequestHandler):
 
         try:
             file_path = download_drive_file_to_cache(file_id)
-            file_size = os.path.getsize(file_path)
-            with open(file_path, "rb") as f:
-                prefix = f.read(32)
-            mime = sniff_mime(prefix, ext_hint)
-
-            range_header = self.headers.get("Range")
-            if range_header and range_header.startswith("bytes="):
-                spec = range_header.replace("bytes=", "").split(",")[0].strip()
-                start_s, end_s = spec.split("-", 1)
-                start = int(start_s) if start_s else 0
-                end = int(end_s) if end_s else file_size - 1
-                end = min(end, file_size - 1)
-                length = max(0, end - start + 1)
-
-                self.send_response(206)
-                self.send_header("Content-Type", mime)
-                self.send_header("Accept-Ranges", "bytes")
-                self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
-                self.send_header("Content-Length", str(length))
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-
-                with open(file_path, "rb") as f:
-                    f.seek(start)
-                    remaining = length
-                    while remaining > 0:
-                        chunk = f.read(min(65536, remaining))
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        remaining -= len(chunk)
-            else:
-                self.send_response(200)
-                self.send_header("Content-Type", mime)
-                self.send_header("Accept-Ranges", "bytes")
-                self.send_header("Content-Length", str(file_size))
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-
-                with open(file_path, "rb") as f:
-                    while True:
-                        chunk = f.read(65536)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
+            self._stream_file(file_path, ext_hint)
         except Exception as exc:
             self.send_response(502)
             self.send_header("Content-Type", "text/plain")
@@ -199,8 +223,52 @@ def start_proxy_server() -> int:
 
 
 class DesktopApi:
+    def __init__(self):
+        self.window = None
+
     def get_proxy_port(self) -> int:
         return PROXY_PORT
+
+    def pick_and_scan_local_folder(self) -> dict:
+        if not self.window:
+            return {"ok": False, "error": "Window not ready"}
+        chosen = self.window.create_file_dialog(webview.FOLDER_DIALOG)
+        if not chosen or len(chosen) == 0:
+            return {"ok": False, "cancelled": True}
+        return self.scan_local_folder(chosen[0])
+
+    def scan_local_folder(self, folder_path: str) -> dict:
+        folder_path = (folder_path or "").strip()
+        if not folder_path or not os.path.isdir(folder_path):
+            return {"ok": False, "error": "Thư mục không tồn tại."}
+        tracks = []
+        for root_dir, _, files in os.walk(folder_path):
+            for fname in files:
+                if "." not in fname:
+                    continue
+                ext = fname.rsplit(".", 1)[-1].lower()
+                if ext not in AUDIO_EXTS:
+                    continue
+                full_path = os.path.join(root_dir, fname)
+                base = fname.rsplit(".", 1)[0].strip()
+                if " - " in base:
+                    title, artist = [p.strip() for p in base.split(" - ", 1)]
+                else:
+                    title, artist = base or fname, os.path.basename(root_dir) or "Windows PC"
+                encoded = urllib.parse.quote(full_path, safe="")
+                tracks.append(
+                    {
+                        "id": f"pc_{abs(hash(full_path))}",
+                        "title": title,
+                        "artist": artist,
+                        "uri": f"http://127.0.0.1:{PROXY_PORT}/local-stream?path={encoded}",
+                        "ext": ext,
+                        "artwork": None,
+                        "sourceLabel": "PC",
+                    }
+                )
+        tracks.sort(key=lambda x: x["title"].lower())
+        return {"ok": True, "folder": folder_path, "tracks": tracks}
 
     def get_app_version(self) -> str:
         return APP_VERSION
@@ -393,15 +461,17 @@ def main() -> None:
     global PROXY_PORT
     PROXY_PORT = start_proxy_server()
     html_file = resource_path("index.html")
-    webview.create_window(
+    api = DesktopApi()
+    win = webview.create_window(
         title="Moon Tune",
         url=html_file,
-        js_api=DesktopApi(),
-        width=1120,
-        height=760,
-        min_size=(480, 640),
+        js_api=api,
+        width=1240,
+        height=800,
+        min_size=(820, 580),
         background_color="#0F172A",
     )
+    api.window = win
     webview.start()
 
 

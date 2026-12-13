@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
 
-APP_VERSION = "5.0.0"
+APP_VERSION = "5.0.1"
 GITHUB_REPO = "BQK0109/waveplay-music"
 
 AUDIO_EXTS = {"mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "wma"}
@@ -172,6 +172,24 @@ class AudioProxyHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         params = urllib.parse.parse_qs(parsed.query)
 
+        if parsed.path in ("/", "/index.html"):
+            try:
+                html_path = resource_path("index.html")
+                with open(html_path, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+            except Exception as exc:
+                self.send_response(500)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(str(exc).encode("utf-8", errors="ignore"))
+            return
+
         if parsed.path == "/local-stream":
             raw_path = (params.get("path") or [""])[0].strip()
             if not raw_path or not os.path.isfile(raw_path):
@@ -215,11 +233,16 @@ class AudioProxyHandler(BaseHTTPRequestHandler):
 
 
 def start_proxy_server() -> int:
-    server = ThreadingHTTPServer(("127.0.0.1", 0), AudioProxyHandler)
-    port = server.server_address[1]
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    return port
+    for preferred_port in (17845, 17846, 0):
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", preferred_port), AudioProxyHandler)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            return port
+        except OSError:
+            continue
+    raise RuntimeError("Could not start local server")
 
 
 class DesktopApi:
@@ -460,11 +483,10 @@ class DesktopApi:
 def main() -> None:
     global PROXY_PORT
     PROXY_PORT = start_proxy_server()
-    html_file = resource_path("index.html")
     api = DesktopApi()
     win = webview.create_window(
         title="Moon Tune",
-        url=html_file,
+        url=f"http://127.0.0.1:{PROXY_PORT}/index.html",
         js_api=api,
         width=1240,
         height=800,

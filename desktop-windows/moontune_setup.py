@@ -7,7 +7,7 @@ import winreg
 import webview
 
 APP_NAME = "Moon Tune"
-APP_VERSION = "5.0.3"
+APP_VERSION = "5.0.4"
 PUBLISHER = "Moon Tune"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MoonTune"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"

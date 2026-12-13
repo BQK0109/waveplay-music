@@ -443,17 +443,63 @@
     }
     .sug-item:hover { background: var(--surface); }
 
-    /* Custom Sliders */
+    /* Custom Sliders with Live Colored Progress Fill */
     input[type="range"].dot-slider {
       -webkit-appearance: none; appearance: none;
-      width: 100%; height: 4px; border-radius: 99px;
-      background: rgba(148, 163, 184, 0.28); outline: none; cursor: pointer;
+      width: 100%; height: 4.5px; border-radius: 99px;
+      --pct: 0%;
+      background: linear-gradient(
+        to right,
+        var(--slider-color, var(--green)) 0%,
+        var(--slider-color, var(--green)) var(--pct),
+        rgba(148, 163, 184, 0.28) var(--pct),
+        rgba(148, 163, 184, 0.28) 100%
+      );
+      outline: none; cursor: pointer;
     }
     input[type="range"].dot-slider::-webkit-slider-thumb {
       -webkit-appearance: none; appearance: none;
-      width: 13px; height: 13px; border-radius: 50%;
-      background: var(--green); cursor: pointer;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--slider-color, var(--green));
+      box-shadow: 0 0 8px rgba(0,0,0,0.35);
+      cursor: pointer;
+      transition: transform 0.12s;
     }
+    input[type="range"].dot-slider:hover::-webkit-slider-thumb { transform: scale(1.15); }
+    .ctrl-toggle {
+      position: relative;
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      color: var(--muted);
+      transition: color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .ctrl-toggle svg { width: 18px; height: 18px; display: block; }
+    .ctrl-toggle.active {
+      color: var(--green);
+      background: rgba(139, 92, 246, 0.16);
+      box-shadow: 0 0 12px rgba(139, 92, 246, 0.28);
+    }
+    .ctrl-toggle.active::after {
+      content: "";
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .pencil-icon-btn {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--green);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex-shrink: 0;
+      transition: background 0.15s, border-color 0.15s, transform 0.12s;
+    }
+    .pencil-icon-btn:hover { border-color: var(--green); transform: scale(1.06); }
 
     /* Lyrics */
     .lyric-line {
@@ -631,11 +677,11 @@
 
     <div class="pb-center">
       <div class="pb-controls">
-        <button class="icon-btn" id="pbShuffleBtn" onclick="toggleShuffle()" title="Shuffle">🔀</button>
+        <button class="icon-btn ctrl-toggle" id="pbShuffleBtn" onclick="toggleShuffle()" title="Shuffle"></button>
         <button class="icon-btn" onclick="prevTrack()" style="color:var(--text);font-size:19px;" title="Previous (Ctrl+←)">⏮</button>
         <button class="play-circle" id="pbPlayBtn" onclick="togglePlay()" title="Play/Pause (Space)">▶</button>
         <button class="icon-btn" onclick="nextTrack()" style="color:var(--text);font-size:19px;" title="Next (Ctrl+→)">⏭</button>
-        <button class="icon-btn" id="pbRepeatBtn" onclick="cycleRepeat()" title="Repeat">🔁</button>
+        <button class="icon-btn ctrl-toggle" id="pbRepeatBtn" onclick="cycleRepeat()" title="Repeat"></button>
       </div>
       <div class="pb-seek-row">
         <span class="time-lbl" id="pbTimeCur" style="text-align:right;">0:00</span>
@@ -682,11 +728,11 @@
         <span class="time-lbl" id="cinTimeDur">0:00</span>
       </div>
       <div class="pb-controls" style="justify-content:center;margin-top:12px;gap:22px;">
-        <button class="icon-btn" id="cinShuffleBtn" onclick="toggleShuffle()">🔀</button>
+        <button class="icon-btn ctrl-toggle" id="cinShuffleBtn" onclick="toggleShuffle()"></button>
         <button class="icon-btn" onclick="prevTrack()" style="color:var(--text);font-size:26px;">⏮</button>
         <button class="play-circle" id="cinPlayBtn" onclick="togglePlay()" style="width:54px;height:54px;font-size:22px;">▶</button>
         <button class="icon-btn" onclick="nextTrack()" style="color:var(--text);font-size:26px;">⏭</button>
-        <button class="icon-btn" id="cinRepeatBtn" onclick="cycleRepeat()">🔁</button>
+        <button class="icon-btn ctrl-toggle" id="cinRepeatBtn" onclick="cycleRepeat()"></button>
       </div>
     </div>
   </div>
@@ -954,6 +1000,7 @@ function applyEqNodes() {
   bassFilter.gain.value = on ? (Number(state.eq.bass) || 0) : 0;
   eqFilters.forEach((f, i) => { f.gain.value = on ? (Number(state.eq.bands[i]) || 0) : 0; });
   localStorage.setItem('mt_eq', JSON.stringify(state.eq));
+  persistStateToDisk();
   const btn = document.getElementById('pbEqBtn');
   if (btn) btn.classList.toggle('active', on);
 }
@@ -1017,12 +1064,82 @@ function t(k) { return (STRINGS[state.lang] && STRINGS[state.lang][k]) || STRING
 function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
 function fmtTime(sec) { if (!sec || !isFinite(sec)) return '0:00'; const m = Math.floor(sec/60), s = Math.floor(sec%60); return `${m}:${s<10?'0':''}${s}`; }
 
-function toast(msg) {
+const SVG_SHUFFLE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`;
+const SVG_REPEAT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`;
+const SVG_REPEAT_ONE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><text x="12" y="15.2" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor" stroke="none">1</text></svg>`;
+const SVG_PENCIL = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+
+function syncSliderFill(el) {
+  if (!el) return;
+  const min = parseFloat(el.min || '0');
+  const max = parseFloat(el.max || '100');
+  const val = parseFloat(el.value || '0');
+  const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+  el.style.setProperty('--pct', pct.toFixed(2) + '%');
+}
+
+function syncAllSliders() {
+  document.querySelectorAll('input[type="range"].dot-slider').forEach(syncSliderFill);
+}
+
+document.addEventListener('input', e => {
+  if (e.target && e.target.classList && e.target.classList.contains('dot-slider')) {
+    syncSliderFill(e.target);
+  }
+});
+
+let persistTimer = null;
+function persistStateToDisk() {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    if (!(window.pywebview && window.pywebview.api && window.pywebview.api.save_settings)) return;
+    window.pywebview.api.save_settings({
+      lang: state.lang,
+      themeId: state.themeId,
+      edgeEnabled: state.edgeEnabled,
+      edgeSpeed: state.edgeSpeed,
+      edgeThickness: state.edgeThickness,
+      vizEnabled: state.vizEnabled,
+      userName: state.userName,
+      avatarData: state.avatarData,
+      savedLocalFolder: state.savedLocalFolder,
+      savedDriveFolder: state.savedDriveFolder,
+      driveTracks: state.driveTracks,
+      playlists: state.playlists,
+      volume: state.volume,
+      eq: state.eq
+    }).catch(() => {});
+  }, 150);
+}
+
+async function hydrateStateFromDisk() {
+  if (!(window.pywebview && window.pywebview.api && window.pywebview.api.load_settings)) return;
+  try {
+    const res = await window.pywebview.api.load_settings();
+    const d = (res && res.ok && res.data) ? res.data : {};
+    if (d.lang) { state.lang = d.lang; localStorage.setItem('sm_lang', d.lang); }
+    if (d.themeId && THEMES[d.themeId]) { state.themeId = d.themeId; localStorage.setItem('mt_theme', d.themeId); }
+    if (typeof d.edgeEnabled === 'boolean') { state.edgeEnabled = d.edgeEnabled; localStorage.setItem('mt_edge_on', d.edgeEnabled ? '1' : '0'); }
+    if (typeof d.edgeSpeed === 'number') { state.edgeSpeed = d.edgeSpeed; localStorage.setItem('mt_edge_speed', String(d.edgeSpeed)); }
+    if (typeof d.edgeThickness === 'number') { state.edgeThickness = d.edgeThickness; localStorage.setItem('mt_edge_thick', String(d.edgeThickness)); }
+    if (typeof d.vizEnabled === 'boolean') { state.vizEnabled = d.vizEnabled; localStorage.setItem('mt_viz_on', d.vizEnabled ? '1' : '0'); }
+    if (typeof d.userName === 'string' && d.userName) { state.userName = d.userName; localStorage.setItem('sm_user', d.userName); }
+    if (typeof d.avatarData === 'string' && d.avatarData) { state.avatarData = d.avatarData; try { localStorage.setItem('mt_avatar', d.avatarData); } catch {} }
+    if (typeof d.savedLocalFolder === 'string' && d.savedLocalFolder) { state.savedLocalFolder = d.savedLocalFolder; localStorage.setItem('mt_local_folder', d.savedLocalFolder); }
+    if (typeof d.savedDriveFolder === 'string' && d.savedDriveFolder) { state.savedDriveFolder = d.savedDriveFolder; localStorage.setItem('sm_drive_folder', d.savedDriveFolder); }
+    if (Array.isArray(d.driveTracks) && d.driveTracks.length) { state.driveTracks = d.driveTracks; localStorage.setItem('sm_drive', JSON.stringify(d.driveTracks)); }
+    if (Array.isArray(d.playlists) && d.playlists.length) { state.playlists = d.playlists; localStorage.setItem('sm_playlists', JSON.stringify(d.playlists)); }
+    if (typeof d.volume === 'number') { state.volume = d.volume; localStorage.setItem('sm_vol', String(d.volume)); }
+    if (d.eq && typeof d.eq === 'object') { state.eq = d.eq; localStorage.setItem('mt_eq', JSON.stringify(d.eq)); }
+  } catch {}
+}
+
+function toast(msg, durationMs = 2600) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.style.display = 'block';
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.style.display = 'none', 2500);
+  el._t = setTimeout(() => el.style.display = 'none', durationMs);
 }
 
 function applyTheme(id, notify = false) {
@@ -1046,6 +1163,7 @@ function applyTheme(id, notify = false) {
   r.setProperty('--modal-bg', th.modalBg);
   syncWindowTitlebar(th);
   if (notify) {
+    persistStateToDisk();
     renderMain();
     const label = state.lang === 'zh' ? th.zh : (state.lang === 'en' ? th.en : th.vi);
     toast(state.lang === 'en' ? `Theme: ${label}` : (state.lang === 'zh' ? `主题已切换：${label}` : `Đã đổi giao diện: ${label}`));
@@ -1055,6 +1173,7 @@ function applyTheme(id, notify = false) {
 function toggleLanguage() {
   state.lang = state.lang === 'vi' ? 'en' : (state.lang === 'en' ? 'zh' : 'vi');
   localStorage.setItem('sm_lang', state.lang);
+  persistStateToDisk();
   updateChrome();
   renderMain();
   renderRightPanel();
@@ -1134,10 +1253,10 @@ function applyEdgeLightSettings() {
   edge.style.animationDuration = (3.6 / speed).toFixed(2) + 's';
   edge.classList.toggle('playing', Boolean(state.edgeEnabled && playingNow));
 }
-function setEdgeEnabled(on) { state.edgeEnabled = Boolean(on); localStorage.setItem('mt_edge_on', on ? '1' : '0'); applyEdgeLightSettings(); renderMain(); }
-function setEdgeSpeed(val) { state.edgeSpeed = Math.max(0.5, Math.min(2.5, parseFloat(val) || 1.0)); localStorage.setItem('mt_edge_speed', String(state.edgeSpeed)); applyEdgeLightSettings(); const el = document.getElementById('edgeSpeedLbl'); if (el) el.textContent = state.edgeSpeed.toFixed(1) + 'x'; }
-function setEdgeThickness(val) { state.edgeThickness = Math.max(2, Math.min(8, parseFloat(val) || 4)); localStorage.setItem('mt_edge_thick', String(state.edgeThickness)); applyEdgeLightSettings(); const el = document.getElementById('edgeThickLbl'); if (el) el.textContent = state.edgeThickness.toFixed(1) + ' px'; }
-function setVizEnabled(on) { state.vizEnabled = Boolean(on); localStorage.setItem('mt_viz_on', on ? '1' : '0'); renderMain(); }
+function setEdgeEnabled(on) { state.edgeEnabled = Boolean(on); localStorage.setItem('mt_edge_on', on ? '1' : '0'); persistStateToDisk(); applyEdgeLightSettings(); renderMain(); }
+function setEdgeSpeed(val) { state.edgeSpeed = Math.max(0.5, Math.min(2.5, parseFloat(val) || 1.0)); localStorage.setItem('mt_edge_speed', String(state.edgeSpeed)); persistStateToDisk(); applyEdgeLightSettings(); const el = document.getElementById('edgeSpeedLbl'); if (el) el.textContent = state.edgeSpeed.toFixed(1) + 'x'; }
+function setEdgeThickness(val) { state.edgeThickness = Math.max(2, Math.min(8, parseFloat(val) || 4)); localStorage.setItem('mt_edge_thick', String(state.edgeThickness)); persistStateToDisk(); applyEdgeLightSettings(); const el = document.getElementById('edgeThickLbl'); if (el) el.textContent = state.edgeThickness.toFixed(1) + ' px'; }
+function setVizEnabled(on) { state.vizEnabled = Boolean(on); localStorage.setItem('mt_viz_on', on ? '1' : '0'); persistStateToDisk(); renderMain(); }
 
 // ===== Local PC Folder Scanner & File Picker =====
 async function scanLocalPcFolder(savedPath = null, silent = false) {
@@ -1152,6 +1271,7 @@ async function scanLocalPcFolder(savedPath = null, silent = false) {
   if (!res.ok) { if (!silent) toast(res.error || 'Không quét được thư mục'); return; }
   state.savedLocalFolder = res.folder;
   localStorage.setItem('mt_local_folder', res.folder);
+  persistStateToDisk();
   state.localTracks = res.tracks || [];
   renderMain();
   if (!silent) toast(`✓ ${state.localTracks.length} ${t('songs')}`);
@@ -1191,6 +1311,7 @@ async function syncSavedDriveFolder(url, silent = false) {
   }
   state.savedDriveFolder = target;
   localStorage.setItem('sm_drive_folder', target);
+  persistStateToDisk();
   if (!silent) toast('⏳ Đang quét thư mục Google Drive...');
   const res = await window.pywebview.api.scan_drive_folder(target);
   if (!res || !res.ok) { if (!silent) toast(res?.error || 'Không quét được thư mục'); return; }
@@ -1199,6 +1320,7 @@ async function syncSavedDriveFolder(url, silent = false) {
   if (fresh.length) {
     state.driveTracks = [...fresh, ...state.driveTracks];
     localStorage.setItem('sm_drive', JSON.stringify(state.driveTracks));
+    persistStateToDisk();
     renderMain();
   }
   if (!silent || fresh.length) toast(`✓ ${fresh.length} mới (${res.tracks.length} ${t('songs')})`);
@@ -1217,6 +1339,7 @@ async function addDriveTrack() {
   };
   state.driveTracks.unshift(track);
   localStorage.setItem('sm_drive', JSON.stringify(state.driveTracks));
+  persistStateToDisk();
   renderMain();
   toast('✓ ' + track.title);
 }
@@ -1224,6 +1347,7 @@ async function addDriveTrack() {
 function deleteDriveTrack(id) {
   state.driveTracks = state.driveTracks.filter(x => x.id !== id);
   localStorage.setItem('sm_drive', JSON.stringify(state.driveTracks));
+  persistStateToDisk();
   renderMain();
 }
 
@@ -1342,7 +1466,7 @@ async function openPodcastShow(idx) {
 }
 
 // ===== Playlists & Drag-Drop =====
-function savePlaylists() { localStorage.setItem('sm_playlists', JSON.stringify(state.playlists)); updateChrome(); }
+function savePlaylists() { localStorage.setItem('sm_playlists', JSON.stringify(state.playlists)); persistStateToDisk(); updateChrome(); }
 
 function toggleTrackInOpenPlaylist(trackId) {
   const pl = state.playlists.find(p => p.id === state.openPlaylistId);
@@ -1391,6 +1515,7 @@ function onPlDrop(e, plId, targetIdx) {
 function openDialog(html) {
   document.getElementById('customDialogBox').innerHTML = html;
   document.getElementById('customDialog').classList.add('open');
+  syncAllSliders();
 }
 function closeDialog() { document.getElementById('customDialog').classList.remove('open'); }
 
@@ -1484,6 +1609,7 @@ function confirmEditName() {
   if (!v) return;
   state.userName = v;
   localStorage.setItem('sm_user', v);
+  persistStateToDisk();
   updateChrome();
   renderMain();
   closeDialog();
@@ -1681,15 +1807,33 @@ function prevTrack() {
   state.currentIndex = (state.currentIndex - 1 + state.queue.length) % state.queue.length;
   playQueue(state.queue, state.currentIndex);
 }
-function toggleShuffle() { state.shuffle = !state.shuffle; updatePlayerUI(); }
-function cycleRepeat() { state.repeat = (state.repeat + 1) % 3; updatePlayerUI(); }
+function toggleShuffle() {
+  state.shuffle = !state.shuffle;
+  updatePlayerUI();
+  const msg = state.shuffle
+    ? (state.lang === 'zh' ? '随机播放：已开启' : state.lang === 'en' ? 'Shuffle: ON' : 'Phát ngẫu nhiên: BẬT')
+    : (state.lang === 'zh' ? '随机播放：已关闭' : state.lang === 'en' ? 'Shuffle: OFF' : 'Phát ngẫu nhiên: TẮT');
+  toast(msg, 3000);
+}
+function cycleRepeat() {
+  state.repeat = (state.repeat + 1) % 3;
+  updatePlayerUI();
+  const msg = state.repeat === 1
+    ? (state.lang === 'zh' ? '循环模式：全部循环' : state.lang === 'en' ? 'Repeat: All' : 'Lặp lại: Tất cả')
+    : state.repeat === 2
+      ? (state.lang === 'zh' ? '循环模式：单曲循环' : state.lang === 'en' ? 'Repeat: One' : 'Lặp lại: 1 bài')
+      : (state.lang === 'zh' ? '循环模式：关闭' : state.lang === 'en' ? 'Repeat: OFF' : 'Lặp lại: Tắt');
+  toast(msg, 3000);
+}
 function onSeekInput(val) { audio.currentTime = Number(val); }
 
 function setVolume(pct) {
   const v = Math.max(0, Math.min(1, Number(pct) / 100));
-  state.volume = v; audio.volume = v; localStorage.setItem('sm_vol', String(v));
+  state.volume = v; audio.volume = v; localStorage.setItem('sm_vol', String(v)); persistStateToDisk();
   const p = Math.round(v * 100);
-  document.getElementById('pbVolSlider').value = p;
+  const slider = document.getElementById('pbVolSlider');
+  slider.value = p;
+  syncSliderFill(slider);
   document.getElementById('pbVolBtn').textContent = p === 0 ? '🔇' : (p < 50 ? '🔉' : '🔊');
 }
 function toggleMute() { setVolume(state.volume > 0.02 ? 0 : 100); }
@@ -1743,7 +1887,7 @@ audio.addEventListener('play', updatePlayerUI);
 audio.addEventListener('pause', updatePlayerUI);
 audio.addEventListener('timeupdate', () => {
   const dur = audio.duration || 0, cur = audio.currentTime || 0;
-  ['pbSlider', 'cinSlider'].forEach(id => { const el = document.getElementById(id); if (el) { el.max = Math.floor(dur) || 100; el.value = Math.floor(cur); } });
+  ['pbSlider', 'cinSlider'].forEach(id => { const el = document.getElementById(id); if (el) { el.max = Math.floor(dur) || 100; el.value = Math.floor(cur); syncSliderFill(el); } });
   document.getElementById('pbTimeCur').textContent = fmtTime(cur);
   document.getElementById('pbTimeDur').textContent = fmtTime(dur);
   document.getElementById('cinTimeCur').textContent = fmtTime(cur);
@@ -1757,9 +1901,9 @@ function updatePlayerUI() {
   const playGlyph = audio.paused ? '▶' : '⏸';
   document.getElementById('pbPlayBtn').textContent = playGlyph;
   document.getElementById('cinPlayBtn').textContent = playGlyph;
-  const repGlyph = state.repeat === 2 ? '🔂' : '🔁';
-  ['pbRepeatBtn', 'cinRepeatBtn'].forEach(id => { const el = document.getElementById(id); el.textContent = repGlyph; el.classList.toggle('active', state.repeat > 0); });
-  ['pbShuffleBtn', 'cinShuffleBtn'].forEach(id => document.getElementById(id).classList.toggle('active', state.shuffle));
+  const repSvg = state.repeat === 2 ? SVG_REPEAT_ONE : SVG_REPEAT;
+  ['pbRepeatBtn', 'cinRepeatBtn'].forEach(id => { const el = document.getElementById(id); el.innerHTML = repSvg; el.classList.toggle('active', state.repeat > 0); });
+  ['pbShuffleBtn', 'cinShuffleBtn'].forEach(id => { const el = document.getElementById(id); el.innerHTML = SVG_SHUFFLE; el.classList.toggle('active', state.shuffle); });
   if (!track) return;
   document.getElementById('pbTitle').textContent = track.title;
   document.getElementById('pbArtist').textContent = track.artist;
@@ -1882,7 +2026,7 @@ function renderTrackTable(list, listVarName, deletable = false) {
 function uploadAvatarFile(file) {
   if (!file) return;
   const r = new FileReader();
-  r.onload = () => { state.avatarData = r.result || ''; try { localStorage.setItem('mt_avatar', state.avatarData); } catch {} updateChrome(); renderMain(); };
+  r.onload = () => { state.avatarData = r.result || ''; try { localStorage.setItem('mt_avatar', state.avatarData); } catch {} persistStateToDisk(); updateChrome(); renderMain(); };
   r.readAsDataURL(file);
 }
 
@@ -2095,7 +2239,7 @@ function renderMain(loading = false) {
           <div style="font-size:24px;font-weight:800;">${esc(dispName)}</div>
           <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v5.0 • Windows Desktop</div>
         </div>
-        <button class="btn-outline" onclick="openEditNameModal()">✏️ ${t('nameLabel')}</button>
+        <button class="pencil-icon-btn" onclick="openEditNameModal()" title="${t('nameLabel')}">${SVG_PENCIL}</button>
       </div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;">
@@ -2118,9 +2262,9 @@ function renderMain(loading = false) {
           <div class="card">
             <div class="section-title">🌐 ${t('langLabel')}</div>
             <div style="display:flex;gap:8px;">
-              <button class="pill ${state.lang==='vi'?'active':''}" style="flex:1;padding:10px;" onclick="state.lang='vi';localStorage.setItem('sm_lang','vi');updateChrome();renderMain();renderRightPanel();">Tiếng Việt</button>
-              <button class="pill ${state.lang==='en'?'active':''}" style="flex:1;padding:10px;" onclick="state.lang='en';localStorage.setItem('sm_lang','en');updateChrome();renderMain();renderRightPanel();">English</button>
-              <button class="pill ${state.lang==='zh'?'active':''}" style="flex:1;padding:10px;" onclick="state.lang='zh';localStorage.setItem('sm_lang','zh');updateChrome();renderMain();renderRightPanel();">中文</button>
+              <button class="pill ${state.lang==='vi'?'active':''}" style="flex:1;padding:10px;" onclick="state.lang='vi';localStorage.setItem('sm_lang','vi');persistStateToDisk();updateChrome();renderMain();renderRightPanel();">Tiếng Việt</button>
+              <button class="pill ${state.lang==='en'?'active':''}" style="flex:1;padding:10px;" onclick="state.lang='en';localStorage.setItem('sm_lang','en');persistStateToDisk();updateChrome();renderMain();renderRightPanel();">English</button>
+              <button class="pill ${state.lang==='zh'?'active':''}" style="flex:1;padding:10px;" onclick="state.lang='zh';localStorage.setItem('sm_lang','zh');persistStateToDisk();updateChrome();renderMain();renderRightPanel();">中文</button>
             </div>
           </div>
 
@@ -2164,6 +2308,7 @@ function renderMain(loading = false) {
       </div>
     `;
   }
+  syncAllSliders();
 }
 
 // ===== Keyboard Shortcuts =====
@@ -2189,9 +2334,11 @@ window.addEventListener('keydown', e => {
 applyTheme(state.themeId, false);
 setVolume(Math.round(state.volume * 100));
 applyEdgeLightSettings();
+updatePlayerUI();
 updateChrome();
 renderMain();
 renderRightPanel();
+syncAllSliders();
 
 function syncWindowTitlebar(th) {
   if (window.pywebview && window.pywebview.api && window.pywebview.api.set_titlebar_theme) {
@@ -2200,8 +2347,16 @@ function syncWindowTitlebar(th) {
   }
 }
 
-window.addEventListener('pywebviewready', () => {
-  syncWindowTitlebar(THEMES[state.themeId] || THEMES.midnight);
+window.addEventListener('pywebviewready', async () => {
+  await hydrateStateFromDisk();
+  applyTheme(state.themeId, false);
+  setVolume(Math.round(state.volume * 100));
+  applyEdgeLightSettings();
+  updatePlayerUI();
+  updateChrome();
+  renderMain();
+  renderRightPanel();
+  syncAllSliders();
   if (state.savedLocalFolder) scanLocalPcFolder(state.savedLocalFolder, true);
   if (state.savedDriveFolder) syncSavedDriveFolder(state.savedDriveFolder, true);
   setTimeout(() => checkDesktopUpdate(true), 2200);

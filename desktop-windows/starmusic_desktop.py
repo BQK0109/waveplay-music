@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
 
-APP_VERSION = "5.0.3"
+APP_VERSION = "5.0.4"
 GITHUB_REPO = "BQK0109/waveplay-music"
 
 AUDIO_EXTS = {"mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "wma"}
@@ -37,6 +37,10 @@ LINK_FALLBACK_RE = re.compile(r'drive\.google\.com/file/d/([a-zA-Z0-9_-]+)/view.
 
 CACHE_DIR = os.path.join(tempfile.gettempdir(), "starmusic_drive_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
+APP_DATA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "MoonTune")
+WEBVIEW_DATA_DIR = os.path.join(APP_DATA_DIR, "webview_data")
+SETTINGS_FILE = os.path.join(APP_DATA_DIR, "settings.json")
+os.makedirs(WEBVIEW_DATA_DIR, exist_ok=True)
 DOWNLOAD_LOCKS = {}
 LOCKS_GUARD = threading.Lock()
 PROXY_PORT = 0
@@ -290,6 +294,28 @@ class DesktopApi:
         apply_windows_titlebar_color(bg_hex, text_hex, bool(is_light), "Moon Tune")
         return {"ok": True}
 
+    def load_settings(self) -> dict:
+        try:
+            if os.path.isfile(SETTINGS_FILE):
+                with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    return {"ok": True, "data": data}
+        except Exception:
+            pass
+        return {"ok": True, "data": {}}
+
+    def save_settings(self, data: dict) -> dict:
+        try:
+            os.makedirs(APP_DATA_DIR, exist_ok=True)
+            tmp_path = SETTINGS_FILE + ".tmp"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data or {}, f, ensure_ascii=False)
+            os.replace(tmp_path, SETTINGS_FILE)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def get_proxy_port(self) -> int:
         return PROXY_PORT
 
@@ -542,7 +568,11 @@ def main() -> None:
         background_color="#0F172A",
     )
     api.window = win
-    webview.start(func=lambda: apply_windows_titlebar_color("#0B1120", "#F8FAFC", False, "Moon Tune"))
+    webview.start(
+        func=lambda: apply_windows_titlebar_color("#0B1120", "#F8FAFC", False, "Moon Tune"),
+        private_mode=False,
+        storage_path=WEBVIEW_DATA_DIR,
+    )
 
 
 if __name__ == "__main__":

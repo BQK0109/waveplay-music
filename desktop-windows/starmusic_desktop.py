@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
 
-APP_VERSION = "5.0.2"
+APP_VERSION = "5.0.3"
 GITHUB_REPO = "BQK0109/waveplay-music"
 
 AUDIO_EXTS = {"mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "wma"}
@@ -40,6 +40,11 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 DOWNLOAD_LOCKS = {}
 LOCKS_GUARD = threading.Lock()
 PROXY_PORT = 0
+INDEX_HTML_BYTES = b""
+
+
+def clean_pyinstaller_env() -> dict:
+    return {k: v for k, v in os.environ.items() if not k.startswith(("_MEI", "_PYI"))}
 
 
 def resource_path(relative_path: str) -> str:
@@ -175,9 +180,10 @@ class AudioProxyHandler(BaseHTTPRequestHandler):
 
         if parsed.path in ("/", "/index.html"):
             try:
-                html_path = resource_path("index.html")
-                with open(html_path, "rb") as f:
-                    data = f.read()
+                data = INDEX_HTML_BYTES
+                if not data:
+                    with open(resource_path("index.html"), "rb") as f:
+                        data = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
@@ -395,6 +401,10 @@ class DesktopApi:
             bat_path = os.path.join(tempfile.gettempdir(), "moontune_self_update.bat")
             bat_content = (
                 "@echo off\r\n"
+                "set _MEIPASS2=\r\n"
+                "set _PYI_APPLICATION_HOME_DIR=\r\n"
+                "set _PYI_ARCHIVE_FILE=\r\n"
+                "set _PYI_PARENT_PROCESS_LEVEL=\r\n"
                 "timeout /t 2 /nobreak >nul\r\n"
                 f'move /y "{new_exe}" "{current_exe}" >nul\r\n'
                 f'start "" "{current_exe}"\r\n'
@@ -405,6 +415,7 @@ class DesktopApi:
 
             subprocess.Popen(
                 ["cmd", "/c", bat_path],
+                env=clean_pyinstaller_env(),
                 creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
             )
             threading.Timer(0.4, lambda: os._exit(0)).start()
@@ -516,7 +527,9 @@ class DesktopApi:
 
 
 def main() -> None:
-    global PROXY_PORT
+    global PROXY_PORT, INDEX_HTML_BYTES
+    with open(resource_path("index.html"), "rb") as f:
+        INDEX_HTML_BYTES = f.read()
     PROXY_PORT = start_proxy_server()
     api = DesktopApi()
     win = webview.create_window(

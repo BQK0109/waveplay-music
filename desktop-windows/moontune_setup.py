@@ -7,7 +7,7 @@ import winreg
 import webview
 
 APP_NAME = "Moon Tune"
-APP_VERSION = "5.0.2"
+APP_VERSION = "5.0.3"
 PUBLISHER = "Moon Tune"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MoonTune"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -171,7 +171,8 @@ class SetupApi:
 
             launched = False
             if open_when_done:
-                subprocess.Popen([target_exe], cwd=install_dir, close_fds=True)
+                clean_env = {k: v for k, v in os.environ.items() if not k.startswith(("_MEI", "_PYI"))}
+                subprocess.Popen([target_exe], cwd=install_dir, env=clean_env, close_fds=True)
                 launched = True
 
             return {"ok": True, "launched": launched}

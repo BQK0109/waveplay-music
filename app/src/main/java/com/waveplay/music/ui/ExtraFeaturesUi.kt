@@ -1045,7 +1045,8 @@ fun QueuePageContent(
     queueTracks: List<Track>,
     currentTrackId: String?,
     onSelectIndex: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isActivePage: Boolean = true
 ) {
     val p = LocalAppPalette.current
     if (queueTracks.isEmpty()) {
@@ -1063,7 +1064,27 @@ fun QueuePageContent(
         return
     }
 
+    val currentIndex = queueTracks.indexOfFirst { it.id == currentTrackId }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (currentIndex - 3).coerceAtLeast(0)
+    )
+
+    LaunchedEffect(isActivePage, currentIndex, queueTracks.size) {
+        if (isActivePage && currentIndex >= 0) {
+            val viewportH = listState.layoutInfo.viewportSize.height
+            if (viewportH > 200) {
+                listState.animateScrollToItem(
+                    index = currentIndex,
+                    scrollOffset = -(viewportH / 2 - 80)
+                )
+            } else {
+                listState.animateScrollToItem((currentIndex - 3).coerceAtLeast(0))
+            }
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)

@@ -3290,6 +3290,7 @@ private fun FullPlayerContent(
                         queueTracks = state.queueTracks,
                         currentTrackId = track.id,
                         onSelectIndex = onSelectQueueIndex,
+                        isActivePage = pagerState.currentPage == 2,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

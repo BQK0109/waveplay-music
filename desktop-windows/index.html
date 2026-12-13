@@ -821,8 +821,8 @@ async function installDesktopUpdate() {
 function sendFeedbackEmail() {
   const msg = (document.getElementById('feedbackInput')?.value || '').trim();
   const user = state.userName || 'Moon Tune User';
-  const subject = encodeURIComponent(`[Moon Tune v4.7.0] Góp ý từ ${user}`);
-  const body = encodeURIComponent(`${msg}\n\n---\nMoon Tune v4.7.0 (Windows)`);
+  const subject = encodeURIComponent(`[Moon Tune v4.8.0] Góp ý từ ${user}`);
+  const body = encodeURIComponent(`${msg}\n\n---\nMoon Tune v4.8.0 (Windows)`);
   window.location.href = `mailto:starsky.twostepfromhell@gmail.com?subject=${subject}&body=${body}`;
 }
 
@@ -1689,7 +1689,7 @@ function renderMain(loading = false) {
         <div style="flex:1;min-width:0;">
           <div style="color:var(--muted);font-size:13px;">${t('greeting')},</div>
           <div style="font-size:24px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(dispName)}</div>
-          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.7 • Windows & Android</div>
+          <div style="color:var(--green);font-size:12px;font-weight:700;">🌙 Moon Tune v4.8 • Windows & Android</div>
         </div>
         <button class="icon-btn" style="background:var(--elevated);color:var(--green);width:40px;height:40px;display:flex;align-items:center;justify-content:center;" title="${t('nameLabel')}" onclick="const n=prompt('${t('nameLabel')}', state.userName); if(n!==null && n.trim()) saveUserName(n);">✏️</button>
       </div>

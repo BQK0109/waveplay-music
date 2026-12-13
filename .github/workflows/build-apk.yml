@@ -83,11 +83,22 @@ jobs:
         working-directory: desktop-windows
         run: pyinstaller --noconfirm --onefile --windowed --icon=moontune.ico --name MoonTune-Windows --add-data "index.html;." starmusic_desktop.py
 
+      - name: Build MoonTune-Setup.exe
+        working-directory: desktop-windows
+        run: pyinstaller --noconfirm --onefile --windowed --icon=moontune.ico --name MoonTune-Setup --add-data "setup_ui.html;." --add-data "moontune.ico;." --add-data "dist/MoonTune-Windows.exe;." moontune_setup.py
+
       - name: Upload Moon Tune Windows EXE
         uses: actions/upload-artifact@v4
         with:
           name: MoonTune-Windows-EXE
           path: desktop-windows/dist/MoonTune-Windows.exe
+          if-no-files-found: error
+
+      - name: Upload Moon Tune Setup EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoonTune-Setup-EXE
+          path: desktop-windows/dist/MoonTune-Setup.exe
           if-no-files-found: error
 
   publish-release:
@@ -109,6 +120,12 @@ jobs:
           name: MoonTune-Windows-EXE
           path: release-assets
 
+      - name: Download Windows Setup EXE
+        uses: actions/download-artifact@v4
+        with:
+          name: MoonTune-Setup-EXE
+          path: release-assets
+
       - name: Read app version
         id: ver
         run: |
@@ -124,4 +141,5 @@ jobs:
             Đã có phiên bản cập nhật mới, hãy nâng cấp để có trải nghiệm tốt hơn!
           files: |
             release-assets/MoonTune-Android.apk
+            release-assets/MoonTune-Setup.exe
             release-assets/MoonTune-Windows.exe

@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moon Tune Setup</title>
+  <style>
+    :root {
+      --bg: #0b0d0e;
+      --left-bg: #070909;
+      --surface: #141718;
+      --border: #23282a;
+      --accent: #1db954;
+      --accent-glow: rgba(29, 185, 84, 0.22);
+      --accent-secondary: #00e5ff;
+      --text: #f8fafc;
+      --muted: #8b949e;
+      --on-accent: #04130a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+    .topbar {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: #080a0b;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+    .brand-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: var(--on-accent);
+      font-weight: 900;
+    }
+    .brand-sub {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      color: var(--muted);
+      margin-left: 2px;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .lang-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      border-radius: 14px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lang-btn:hover { border-color: var(--accent); }
+
+    .layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      min-height: 0;
+    }
+
+    /* Left Visual Panel */
+    .left-panel {
+      background: radial-gradient(circle at 50% 46%, var(--accent-glow) 0%, var(--left-bg) 62%);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px 26px;
+      position: relative;
+      overflow: hidden;
+    }
+    .emblem-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    @keyframes slowSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+    .ring-outer {
+      width: 214px;
+      height: 214px;
+      border-radius: 50%;
+      border: 1.5px dashed rgba(29, 185, 84, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: slowSpin 32s linear infinite;
+    }
+    .ring-mid {
+      width: 158px;
+      height: 158px;
+      border-radius: 50%;
+      border: 1px solid rgba(29, 185, 84, 0.25);
+      background: radial-gradient(circle, rgba(29, 185, 84, 0.14), transparent 72%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .disc-core {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      background: conic-gradient(from 180deg, var(--accent) 0deg 180deg, #163b25 180deg 360deg);
+      box-shadow: 0 0 38px rgba(29, 185, 84, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: pulseGlow 3.2s ease-in-out infinite;
+    }
+    .disc-hole {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #070909;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      font-size: 14px;
+      font-weight: 900;
+    }
+    .meta-footer {
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 11px;
+      line-height: 1.8;
+      letter-spacing: 1.4px;
+      color: var(--muted);
+    }
+
+    /* Right Configuration Panel */
+    .right-panel {
+      padding: 28px 36px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 2.2px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .headline {
+      font-size: 32px;
+      line-height: 1.12;
+      font-weight: 800;
+      letter-spacing: -0.6px;
+      margin-bottom: 10px;
+    }
+    .headline span {
+      display: block;
+      font-weight: 400;
+      color: #e2e8f0;
+    }
+    .desc {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 20px;
+    }
+    .field-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .folder-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .folder-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .folder-input:focus { border-color: var(--accent); }
+    .browse-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 20px;
+      padding: 0 16px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .browse-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .disk-info {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    /* Toggle Rows */
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      margin-bottom: 16px;
+    }
+    .opt-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .switch {
+      position: relative;
+      width: 42px;
+      height: 23px;
+      display: inline-block;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #2b3033;
+      border-radius: 24px;
+      transition: 0.2s;
+      cursor: pointer;
+    }
+    .slider:before {
+      content: "";
+      position: absolute;
+      height: 17px;
+      width: 17px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider:before { transform: translateX(19px); background: var(--on-accent); }
+
+    /* Progress & Footer */
+    .progress-wrap {
+      display: none;
+      margin-bottom: 12px;
+    }
+    .progress-track {
+      height: 6px;
+      background: #1f2426;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-secondary));
+      transition: width 0.25s ease;
+    }
+    .progress-text {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 14px;
+      padding-top: 6px;
+    }
+    .cancel-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 10px 14px;
+    }
+    .cancel-btn:hover { color: var(--text); }
+    .install-btn {
+      background: var(--accent);
+      color: var(--on-accent);
+      border: none;
+      border-radius: 24px;
+      padding: 11px 28px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 24px rgba(29, 185, 84, 0.35);
+      transition: filter 0.15s, transform 0.1s;
+    }
+    .install-btn:hover { filter: brightness(1.08); }
+    .install-btn:active { transform: scale(0.98); }
+    .install-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-dot">🌙</div>
+      <span>Moon Tune</span>
+      <span class="brand-sub">SETUP</span>
+    </div>
+    <div class="top-actions">
+      <button class="lang-btn" id="langBtn" onclick="toggleLang()">VN / EN</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="left-panel">
+      <div class="emblem-wrap">
+        <div class="ring-outer">
+          <div class="ring-mid">
+            <div class="disc-core">
+              <div class="disc-hole">♪</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="meta-footer">
+        <div id="verText">VERSION 4.8.0</div>
+        <div id="archText">WINDOWS • X64 • ~15 MB</div>
+      </div>
+    </div>
+
+    <div class="right-panel">
+      <div>
+        <div class="eyebrow" id="eyebrowTxt">WELCOME</div>
+        <h1 class="headline" id="headlineTxt">Your music,<span>one click away.</span></h1>
+        <p class="desc" id="descTxt">
+          Trình phát nhạc miễn phí, siêu nhẹ cho Windows. Hỗ trợ nhạc trên máy, Google Drive Full bài, Radio 24/7, Podcast và Lời Karaoke đồng bộ.
+        </p>
+
+        <div class="field-label" id="folderLbl">THƯ MỤC CÀI ĐẶT</div>
+        <div class="folder-row">
+          <input class="folder-input" id="installDir" type="text" value="" />
+          <button class="browse-btn" id="browseBtn" onclick="browseFolder()">📁 Chọn...</button>
+        </div>
+        <div class="disk-info" id="diskInfo">~15 MB cần thiết • không cần quyền Admin</div>
+
+        <div class="options-list">
+          <label class="opt-row">
+            <span id="optStartMenu">Lối tắt trong Start Menu</span>
+            <span class="switch"><input type="checkbox" id="chkStartMenu" checked /><span class="slider"></span></span>
+          </label>
+          <label class="opt-row">
+            <span id="optDesktop">Biểu tượng ngoài Desktop</span>
+            <span class="switch"><input type="checkbox" id="chkDesktop" checked /><span class="slider"></span></span>
+          </label>
+          <label class="opt-row">
+            <span id="optStartup">Khởi động cùng Windows</span>
+            <span class="switch"><input type="checkbox" id="chkStartup" /><span class="slider"></span></span>
+          </label>
+          <label class="opt-row">
+            <span id="optOpenDone">Mở Moon Tune sau khi cài xong</span>
+            <span class="switch"><input type="checkbox" id="chkOpenDone" checked /><span class="slider"></span></span>
+          </label>
+        </div>
+
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+          <div class="progress-text" id="progressText">Đang cài đặt Moon Tune...</div>
+        </div>
+      </div>
+
+      <div class="footer">
+        <button class="cancel-btn" id="cancelBtn" onclick="cancelSetup()">Hủy</button>
+        <button class="install-btn" id="installBtn" onclick="startInstall()">↓ Cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const I18N = {
+  vi: {
+    eyebrow: 'CHÀO MỪNG',
+    headline: 'Âm nhạc của bạn,<span>chỉ một cú nhấp.</span>',
+    desc: 'Trình phát nhạc miễn phí, siêu nhẹ cho Windows. Hỗ trợ nhạc trong máy, Google Drive Full bài, Radio 24/7, Podcast và Lời Karaoke đồng bộ.',
+    folderLbl: 'THƯ MỤC CÀI ĐẶT',
+    browse: '📁 Chọn...',
+    optStartMenu: 'Lối tắt trong Start Menu',
+    optDesktop: 'Biểu tượng ngoài Desktop',
+    optStartup: 'Khởi động cùng Windows',
+    optOpenDone: 'Mở Moon Tune sau khi cài xong',
+    cancel: 'Hủy',
+    install: '↓ Cài đặt',
+    installing: 'Đang cài đặt Moon Tune...',
+    done: '✓ Cài đặt hoàn tất!',
+    close: 'Đóng',
+    noAdmin: 'không cần quyền Admin',
+    needed: 'cần thiết',
+    free: 'còn trống'
+  },
+  en: {
+    eyebrow: 'WELCOME',
+    headline: 'Your music,<span>one click away.</span>',
+    desc: 'An ad-free, lightweight, native music player for Windows. Enjoy local audio, Google Drive full tracks, 24/7 Radio, Podcasts, and synced lyrics.',
+    folderLbl: 'INSTALL FOLDER',
+    browse: '📁 Change...',
+    optStartMenu: 'Start menu shortcut',
+    optDesktop: 'Desktop shortcut',
+    optStartup: 'Start with Windows',
+    optOpenDone: 'Open Moon Tune when done',
+    cancel: 'Cancel',
+    install: '↓ Install',
+    installing: 'Installing Moon Tune...',
+    done: '✓ Installation complete!',
+    close: 'Close',
+    noAdmin: 'no admin rights needed',
+    needed: 'needed',
+    free: 'free'
+  }
+};
+
+let lang = 'vi';
+let meta = { version: '4.8.0', sizeMb: 15.0, freeGb: 100.0 };
+let installedDone = false;
+
+function renderLang() {
+  const s = I18N[lang];
+  document.getElementById('eyebrowTxt').textContent = s.eyebrow;
+  document.getElementById('headlineTxt').innerHTML = s.headline;
+  document.getElementById('descTxt').textContent = s.desc;
+  document.getElementById('folderLbl').textContent = s.folderLbl;
+  document.getElementById('browseBtn').textContent = s.browse;
+  document.getElementById('optStartMenu').textContent = s.optStartMenu;
+  document.getElementById('optDesktop').textContent = s.optDesktop;
+  document.getElementById('optStartup').textContent = s.optStartup;
+  document.getElementById('optOpenDone').textContent = s.optOpenDone;
+  document.getElementById('cancelBtn').textContent = s.cancel;
+  document.getElementById('installBtn').textContent = installedDone ? s.close : s.install;
+  document.getElementById('langBtn').textContent = lang === 'vi' ? 'EN' : 'VN';
+  updateDiskLabel();
+}
+
+function updateDiskLabel() {
+  const s = I18N[lang];
+  document.getElementById('verText').textContent = `VERSION ${meta.version}`;
+  document.getElementById('archText').textContent = `WINDOWS • X64 • ${meta.sizeMb.toFixed(1)} MB`;
+  document.getElementById('diskInfo').textContent = `${meta.sizeMb.toFixed(1)} MB ${s.needed} • ${meta.freeGb.toFixed(1)} GB ${s.free} • ${s.noAdmin}`;
+}
+
+function toggleLang() {
+  lang = lang === 'vi' ? 'en' : 'vi';
+  renderLang();
+}
+
+async function initSetup() {
+  renderLang();
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.get_init_info) {
+    const info = await window.pywebview.api.get_init_info();
+    if (info) {
+      meta.version = info.version || meta.version;
+      meta.sizeMb = info.sizeMb || meta.sizeMb;
+      meta.freeGb = info.freeGb || meta.freeGb;
+      document.getElementById('installDir').value = info.defaultDir || '';
+      updateDiskLabel();
+    }
+  }
+}
+
+async function browseFolder() {
+  if (!(window.pywebview && window.pywebview.api && window.pywebview.api.browse_folder)) return;
+  const res = await window.pywebview.api.browse_folder();
+  if (res && res.path) {
+    document.getElementById('installDir').value = res.path;
+    if (typeof res.freeGb === 'number') {
+      meta.freeGb = res.freeGb;
+      updateDiskLabel();
+    }
+  }
+}
+
+function cancelSetup() {
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.close_setup) {
+    window.pywebview.api.close_setup();
+  } else {
+    window.close();
+  }
+}
+
+async function startInstall() {
+  if (installedDone) return cancelSetup();
+  const s = I18N[lang];
+  const installDir = document.getElementById('installDir').value.trim();
+  if (!installDir) return;
+
+  const btn = document.getElementById('installBtn');
+  const wrap = document.getElementById('progressWrap');
+  const bar = document.getElementById('progressBar');
+  const txt = document.getElementById('progressText');
+
+  btn.disabled = true;
+  wrap.style.display = 'block';
+  bar.style.width = '30%';
+  txt.textContent = s.installing;
+
+  try {
+    const res = await window.pywebview.api.install(
+      installDir,
+      document.getElementById('chkStartMenu').checked,
+      document.getElementById('chkDesktop').checked,
+      document.getElementById('chkStartup').checked,
+      document.getElementById('chkOpenDone').checked
+    );
+    if (res && res.ok) {
+      bar.style.width = '100%';
+      txt.textContent = s.done;
+      installedDone = true;
+      btn.disabled = false;
+      btn.textContent = s.close;
+      if (res.launched) {
+        setTimeout(() => cancelSetup(), 900);
+      }
+    } else {
+      bar.style.width = '0%';
+      txt.style.color = '#ff5252';
+      txt.textContent = (res && res.error) ? res.error : 'Install failed';
+      btn.disabled = false;
+    }
+  } catch (e) {
+    txt.style.color = '#ff5252';
+    txt.textContent = String(e);
+    btn.disabled = false;
+  }
+}
+
+window.addEventListener('pywebviewready', initSetup);
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    if (!document.getElementById('installDir').value) initSetup();
+  }, 250);
+});
+</script>
+</body>
+</html>

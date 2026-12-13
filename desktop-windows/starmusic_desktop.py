@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webview
 
-APP_VERSION = "4.7.3"
+APP_VERSION = "4.8.0"
 GITHUB_REPO = "BQK0109/waveplay-music"
 
 AUDIO_EXTS = {"mp3", "m4a", "wav", "flac", "ogg", "aac", "opus", "wma"}
@@ -234,7 +234,7 @@ class DesktopApi:
             exe_url = ""
             for asset in data.get("assets") or []:
                 name = asset.get("name") or ""
-                if name.lower().endswith(".exe"):
+                if name.lower().endswith(".exe") and "setup" not in name.lower():
                     exe_url = asset.get("browser_download_url") or ""
                     break
             if not exe_url:
